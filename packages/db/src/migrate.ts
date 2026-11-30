@@ -292,6 +292,138 @@ export async function runMigrations() {
       ALTER TABLE samples ADD COLUMN IF NOT EXISTS updated_at TIMESTAMPTZ DEFAULT NOW();
     `);
 
+    // 8b. Results, Reviews, Reports & Protected Stored Files (v0.3)
+    await client.query(`
+      CREATE TABLE IF NOT EXISTS stored_files (
+        id UUID PRIMARY KEY DEFAULT uuid_generate_v4(),
+        storage_key VARCHAR(255) NOT NULL UNIQUE,
+        media_type VARCHAR(100) NOT NULL,
+        byte_size BIGINT NOT NULL CHECK (byte_size >= 0),
+        sha256 VARCHAR(64) NOT NULL CHECK (char_length(sha256) = 64),
+        purpose VARCHAR(20) NOT NULL CHECK (purpose IN ('logo', 'report', 'receipt')),
+        status VARCHAR(20) NOT NULL DEFAULT 'pending' CHECK (status IN ('pending', 'ready', 'failed')),
+        created_by UUID NOT NULL REFERENCES staff_members(id),
+        created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+        updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+      );
+      CREATE INDEX IF NOT EXISTS idx_stored_files_status_created ON stored_files(status, created_at);
+
+      ALTER TABLE lab_profiles ADD COLUMN IF NOT EXISTS logo_file_id UUID REFERENCES stored_files(id);
+
+      CREATE TABLE IF NOT EXISTS result_sets (
+        id UUID PRIMARY KEY DEFAULT uuid_generate_v4(),
+        order_item_id UUID NOT NULL REFERENCES order_items(id),
+        revision INT NOT NULL CHECK (revision > 0),
+        previous_revision_id UUID REFERENCES result_sets(id),
+        amendment_of_id UUID REFERENCES result_sets(id),
+        state VARCHAR(20) NOT NULL DEFAULT 'draft' CHECK (state IN ('draft', 'submitted', 'rejected', 'approved')),
+        entered_by UUID NOT NULL REFERENCES staff_members(id),
+        submitted_at TIMESTAMPTZ,
+        submitted_by UUID REFERENCES staff_members(id),
+        amendment_reason TEXT,
+        technician_notes TEXT,
+        row_version BIGINT NOT NULL DEFAULT 1 CHECK (row_version > 0),
+        created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+        updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+        UNIQUE (order_item_id, revision),
+        UNIQUE (previous_revision_id),
+        CHECK (
+          (state = 'draft' AND submitted_at IS NULL AND submitted_by IS NULL) OR
+          (state IN ('submitted', 'rejected', 'approved') AND submitted_at IS NOT NULL AND submitted_by IS NOT NULL)
+        ),
+        CHECK (amendment_of_id IS NULL OR (amendment_reason IS NOT NULL AND char_length(trim(amendment_reason)) > 0))
+      );
+      CREATE UNIQUE INDEX IF NOT EXISTS uq_result_sets_one_in_progress
+        ON result_sets(order_item_id) WHERE state IN ('draft', 'submitted');
+      CREATE INDEX IF NOT EXISTS idx_result_sets_item_state_rev
+        ON result_sets(order_item_id, state, revision DESC);
+
+      CREATE TABLE IF NOT EXISTS result_values (
+        id UUID PRIMARY KEY DEFAULT uuid_generate_v4(),
+        result_set_id UUID NOT NULL REFERENCES result_sets(id) ON DELETE CASCADE,
+        order_parameter_id UUID NOT NULL,
+        parameter_name VARCHAR(150) NOT NULL,
+        result_type VARCHAR(20) NOT NULL,
+        numeric_value NUMERIC(24, 8),
+        text_value TEXT,
+        choice_code VARCHAR(100),
+        comment TEXT,
+        unit_snapshot VARCHAR(100),
+        applied_range JSONB NOT NULL DEFAULT '{}'::jsonb,
+        range_flag VARCHAR(30) NOT NULL DEFAULT 'not_applicable'
+          CHECK (range_flag IN ('normal', 'low', 'high', 'critical_low', 'critical_high', 'abnormal', 'not_applicable')),
+        created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+        updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+        UNIQUE (result_set_id, order_parameter_id),
+        CHECK (
+          ((numeric_value IS NOT NULL)::int + (text_value IS NOT NULL)::int + (choice_code IS NOT NULL)::int) = 1
+        )
+      );
+      CREATE INDEX IF NOT EXISTS idx_result_values_param ON result_values(order_parameter_id);
+
+      CREATE TABLE IF NOT EXISTS result_samples (
+        id UUID PRIMARY KEY DEFAULT uuid_generate_v4(),
+        result_set_id UUID NOT NULL REFERENCES result_sets(id) ON DELETE CASCADE,
+        sample_id UUID NOT NULL REFERENCES samples(id),
+        created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+        UNIQUE (result_set_id, sample_id)
+      );
+      CREATE INDEX IF NOT EXISTS idx_result_samples_sample ON result_samples(sample_id);
+
+      CREATE TABLE IF NOT EXISTS review_events (
+        id UUID PRIMARY KEY DEFAULT uuid_generate_v4(),
+        result_set_id UUID NOT NULL UNIQUE REFERENCES result_sets(id) ON DELETE CASCADE,
+        reviewer_id UUID NOT NULL REFERENCES staff_members(id),
+        decision VARCHAR(20) NOT NULL CHECK (decision IN ('approve', 'reject')),
+        reason TEXT,
+        decided_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+        created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+        CHECK (decision = 'approve' OR (reason IS NOT NULL AND char_length(trim(reason)) > 0))
+      );
+      CREATE INDEX IF NOT EXISTS idx_review_events_reviewer_decided ON review_events(reviewer_id, decided_at);
+
+      CREATE TABLE IF NOT EXISTS reports (
+        id UUID PRIMARY KEY DEFAULT uuid_generate_v4(),
+        order_id UUID NOT NULL UNIQUE REFERENCES orders(id),
+        created_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+      );
+
+      CREATE TABLE IF NOT EXISTS report_versions (
+        id UUID PRIMARY KEY DEFAULT uuid_generate_v4(),
+        report_id UUID NOT NULL REFERENCES reports(id) ON DELETE CASCADE,
+        version INT NOT NULL CHECK (version > 0),
+        previous_version_id UUID REFERENCES report_versions(id),
+        state VARCHAR(20) NOT NULL DEFAULT 'building' CHECK (state IN ('building', 'released', 'failed')),
+        is_partial BOOLEAN NOT NULL DEFAULT FALSE,
+        correction_reason TEXT,
+        content_snapshot JSONB NOT NULL,
+        file_id UUID UNIQUE REFERENCES stored_files(id),
+        requested_by UUID NOT NULL REFERENCES staff_members(id),
+        released_by UUID REFERENCES staff_members(id),
+        released_at TIMESTAMPTZ,
+        failure_reason TEXT,
+        created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+        updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+        UNIQUE (report_id, version),
+        CHECK (
+          (state = 'released' AND file_id IS NOT NULL AND released_by IS NOT NULL AND released_at IS NOT NULL) OR
+          (state IN ('building', 'failed') AND released_by IS NULL AND released_at IS NULL)
+        )
+      );
+      CREATE INDEX IF NOT EXISTS idx_report_versions_state_ver ON report_versions(report_id, state, version DESC);
+
+      CREATE TABLE IF NOT EXISTS report_results (
+        id UUID PRIMARY KEY DEFAULT uuid_generate_v4(),
+        report_version_id UUID NOT NULL REFERENCES report_versions(id) ON DELETE CASCADE,
+        result_set_id UUID NOT NULL REFERENCES result_sets(id),
+        position INT NOT NULL CHECK (position >= 0),
+        created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+        UNIQUE (report_version_id, result_set_id),
+        UNIQUE (report_version_id, position)
+      );
+      CREATE INDEX IF NOT EXISTS idx_report_results_set ON report_results(result_set_id);
+    `);
+
     // 9. Invoices & Payments (v0.4 preview)
     await client.query(`
       CREATE TABLE IF NOT EXISTS invoices (

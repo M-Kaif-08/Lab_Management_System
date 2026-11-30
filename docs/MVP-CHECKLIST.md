@@ -1,7 +1,7 @@
 # MVP delivery checklist
 
-**Updated:** 2026-11-07  
-**Current state:** Design documentation only. No application code, migrations, deployment scripts or automated tests exist.
+**Updated:** 2026-11-30  
+**Current state:** v0.1–v0.3 implemented. Results entry, independent review, immutable PDF report versions and traceable amendments are functional; v0.4 billing remains planned.
 
 ## Delivery order
 
@@ -24,7 +24,7 @@ Stages v0.2 through v0.4 together deliver the first complete patient-to-report-a
 
 - [x] v0.1 Foundation
 - [x] v0.2 Registration and ordering
-- [ ] v0.3 Results and reports
+- [x] v0.3 Results and reports
 - [ ] v0.4 Billing
 - [ ] v0.5 Administration
 - [ ] v1.0 Pilot readiness
@@ -33,7 +33,7 @@ v1.0 denotes supervised pilot readiness, not an automatic commercial launch. Cli
 
 ## Next action
 
-Implement [v0.1](V0.1-SPECIFICATION.md) using the planned architecture and [foundation schema](database/V0.1.md). The account lifecycle is specified; finalize validated endpoint contracts during implementation and use synthetic data. Later versions already have [release specifications](RELEASE-SPECIFICATIONS.md) and [schema coverage](DATABASE-SCHEMA.md).
+Implement [v0.4 billing](RELEASE-SPECIFICATIONS.md#v04--billing) on the v0.3 result/report foundation. Billing is already scaffolded in the database (invoices/payments tables) but has no API or screens yet.
 
 Before implementing clinical modules, settle the relevant [pilot lab details](REQUIREMENTS.md#details-to-settle-with-the-pilot-lab). Record actual commands, outcomes and defects alongside delivered code before checking off milestones.
 

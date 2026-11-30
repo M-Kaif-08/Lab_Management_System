@@ -15,7 +15,9 @@ const EnvSchema = z.object({
   JWT_SECRET: z.string().min(16).default('lab_management_system_super_secret_key_change_in_prod'),
   JWT_EXPIRES_IN: z.string().default('8h'),
   STORAGE_PATH: z.string().default('./storage'),
-  CORS_ORIGIN: z.string().default('*')
+  CORS_ORIGIN: z.string().default('*'),
+  ALLOW_SELF_REVIEW: z.enum(['true', 'false']).default('false').transform((v) => v === 'true'),
+  ALLOW_PARTIAL_RELEASE: z.enum(['true', 'false']).default('true').transform((v) => v === 'true')
 });
 
 export const env = EnvSchema.parse(process.env);

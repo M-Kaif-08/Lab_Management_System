@@ -8,13 +8,19 @@ import {
   LogOut,
   FlaskConical,
   ShoppingCart,
-  QrCode
+  QrCode,
+  ClipboardList,
+  CheckSquare,
+  FileText
 } from 'lucide-react';
 import { LoginPage } from './features/auth/LoginPage.js';
 import { PatientsPage } from './features/patients/PatientsPage.js';
 import { CatalogPage } from './features/catalog/CatalogPage.js';
 import { OrdersPage } from './features/orders/OrdersPage.js';
 import { SamplesPage } from './features/samples/SamplesPage.js';
+import { ResultsPage } from './features/results/ResultsPage.js';
+import { ReviewsPage } from './features/reviews/ReviewsPage.js';
+import { ReportsPage } from './features/reports/ReportsPage.js';
 import { SettingsPage } from './features/settings/SettingsPage.js';
 import { AuditPage } from './features/audit/AuditPage.js';
 import { useAuthStore } from './stores/authStore.js';
@@ -33,14 +39,20 @@ function ProtectedLayout({ children }: { children: React.ReactNode }) {
     navigate('/login');
   };
 
-  const navItems = [
+  const navItems: Array<{ label: string; path: string; icon: any; permissions?: string[] }> = [
     { label: 'Patients', path: '/patients', icon: Users },
     { label: 'Orders', path: '/orders', icon: ShoppingCart },
     { label: 'Sample Tracking', path: '/samples', icon: QrCode },
+    { label: 'Result Entry', path: '/results', icon: ClipboardList, permissions: ['result:enter', 'result:approve', 'order:read'] },
+    { label: 'Clinical Review', path: '/reviews', icon: CheckSquare, permissions: ['result:approve'] },
+    { label: 'Reports', path: '/reports', icon: FileText, permissions: ['report:release', 'order:read'] },
     { label: 'Test Catalog', path: '/catalog', icon: FlaskConical },
     { label: 'Lab Settings', path: '/settings', icon: Settings },
     { label: 'Audit Trail', path: '/audit', icon: ShieldCheck }
   ];
+
+  const canSee = (permissions?: string[]) =>
+    !permissions || permissions.some((p) => user?.permissions?.includes(p as any));
 
   return (
     <div className="flex h-screen bg-slate-50">
@@ -57,7 +69,7 @@ function ProtectedLayout({ children }: { children: React.ReactNode }) {
         </div>
 
         <nav className="p-4 space-y-1.5 flex-1">
-          {navItems.map((item) => {
+          {navItems.filter((item) => canSee(item.permissions)).map((item) => {
             const Icon = item.icon;
             const isActive = location.pathname.startsWith(item.path);
             return (
@@ -131,6 +143,30 @@ export function App() {
           element={
             <ProtectedLayout>
               <SamplesPage />
+            </ProtectedLayout>
+          }
+        />
+        <Route
+          path="/results"
+          element={
+            <ProtectedLayout>
+              <ResultsPage />
+            </ProtectedLayout>
+          }
+        />
+        <Route
+          path="/reviews"
+          element={
+            <ProtectedLayout>
+              <ReviewsPage />
+            </ProtectedLayout>
+          }
+        />
+        <Route
+          path="/reports"
+          element={
+            <ProtectedLayout>
+              <ReportsPage />
             </ProtectedLayout>
           }
         />

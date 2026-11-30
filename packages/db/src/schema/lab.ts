@@ -5,6 +5,7 @@ export const labProfiles = pgTable('lab_profiles', {
   name: varchar('name', { length: 100 }).notNull(),
   tagline: varchar('tagline', { length: 150 }),
   logoUrl: text('logo_url'),
+  logoFileId: uuid('logo_file_id'),
   phone: varchar('phone', { length: 30 }).notNull(),
   email: varchar('email', { length: 100 }),
   address: varchar('address', { length: 255 }).notNull(),

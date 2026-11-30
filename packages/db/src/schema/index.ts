@@ -2,6 +2,7 @@ export * from './lab.js';
 export * from './staff.js';
 export * from './patients.js';
 export * from './catalog.js';
+export * from './counters.js';
 export * from './orders.js';
 export * from './samples.js';
 export * from './results.js';

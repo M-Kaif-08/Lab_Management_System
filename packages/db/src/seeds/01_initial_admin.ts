@@ -83,6 +83,63 @@ export async function seedInitialAdmin() {
     }).onConflictDoNothing();
   }
 
+  // 3b. Seed Synthetic Demo Role Accounts (for testing separation of duties & self-review rules)
+  const demoStaff = [
+    {
+      username: 'reception',
+      passwordHash: '$argon2id$v=19$m=65536,t=3,p=4$xB2c0hQFegC5HUShsy0zUw$jcRctDXamNa0d98lM7CV1dT2ClT+HD2QOj5RzvIUc1U',
+      fullName: 'Front Desk Receptionist',
+      email: 'reception@labsystem.local',
+      phone: '+92 300 0000001',
+      roleName: 'receptionist',
+      plainHint: 'Recep@1234'
+    },
+    {
+      username: 'tech',
+      passwordHash: '$argon2id$v=19$m=65536,t=3,p=4$ZabpWUaIz7ELJHXTKG89PQ$llrxnG1ohCSrdIgk4R7frOzzTLusW6lflpEiZnjPRG0',
+      fullName: 'Lab Technologist',
+      email: 'tech@labsystem.local',
+      phone: '+92 300 0000002',
+      roleName: 'technician',
+      plainHint: 'Tech@1234'
+    },
+    {
+      username: 'reviewer',
+      passwordHash: '$argon2id$v=19$m=65536,t=3,p=4$sM53m8DpR+agI0fsZEHJLQ$f6hr81paKz85E3laMaaf/bhD3aH9vyxNN0ncpADYXS8',
+      fullName: 'Dr. Pathologist (Reviewer)',
+      email: 'reviewer@labsystem.local',
+      phone: '+92 300 0000003',
+      roleName: 'authorized_reviewer',
+      plainHint: 'Reviewer@1234'
+    }
+  ];
+
+  for (const s of demoStaff) {
+    const [existingStaff] = await db.select().from(staffMembers).where(eq(staffMembers.username, s.username)).limit(1);
+    let staffId: string;
+    if (existingStaff) {
+      staffId = existingStaff.id;
+    } else {
+      const [inserted] = await db.insert(staffMembers).values({
+        username: s.username,
+        passwordHash: s.passwordHash,
+        fullName: s.fullName,
+        email: s.email,
+        phone: s.phone,
+        isActive: true
+      }).returning();
+      staffId = inserted.id;
+      console.log(`Created demo ${s.roleName} (Username: ${s.username} | Password: ${s.plainHint})`);
+    }
+    const rId = roleMap.get(s.roleName);
+    if (rId && staffId) {
+      await db.insert(staffRoles).values({
+        staffId,
+        roleId: rId
+      }).onConflictDoNothing();
+    }
+  }
+
   // 4. Seed Default Lab Profile
   const [existingProfile] = await db.select().from(labProfiles).limit(1);
   if (!existingProfile) {

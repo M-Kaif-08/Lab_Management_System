@@ -39,4 +39,14 @@ export class OrdersController {
       next(error);
     }
   }
+
+  static async correctPatientSnapshot(req: Request, res: Response, next: NextFunction) {
+    try {
+      const userId = (req as any).user.id;
+      const order = await OrdersService.correctPatientSnapshot(req.params.id, req.body, userId);
+      res.json(order);
+    } catch (error) {
+      next(error);
+    }
+  }
 }

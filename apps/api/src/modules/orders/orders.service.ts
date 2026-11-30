@@ -10,26 +10,47 @@ import {
   panelItems,
   samples,
   sampleItems,
-  sampleEvents
+  sampleEvents,
+  resultSets,
+  auditLogs,
+  numberCounters
 } from '@lab/db';
-import { eq, or, ilike, desc, count, inArray } from 'drizzle-orm';
-import { CreateOrder, OrderSearchQuery, CancelOrder } from '@lab/contracts';
+import { eq, or, ilike, desc, count, inArray, and, sql } from 'drizzle-orm';
+import { CreateOrder, OrderSearchQuery, CancelOrder, CorrectOrderPatientSnapshotInput } from '@lab/contracts';
+import { HttpError } from '../../middlewares/errorHandler.js';
 
 export class OrdersService {
+  private static periodPrefix(date: Date): string {
+    return `${date.getFullYear()}${String(date.getMonth() + 1).padStart(2, '0')}`;
+  }
+
+  /**
+   * Atomically reserve the next value for a sequence period. A single
+   * INSERT ... ON CONFLICT DO UPDATE statement means concurrent bookings
+   * never read the same sequence value (unlike the old COUNT(*) approach).
+   */
+  private static async nextSequence(kind: string, period: string): Promise<number> {
+    const [row] = await db
+      .insert(numberCounters)
+      .values({ kind, period, nextValue: 1 })
+      .onConflictDoUpdate({
+        target: [numberCounters.kind, numberCounters.period],
+        set: { nextValue: sql`${numberCounters.nextValue} + 1` }
+      })
+      .returning({ value: numberCounters.nextValue });
+    return Number(row.value);
+  }
+
   static async generateOrderNumber(): Promise<string> {
-    const today = new Date();
-    const datePrefix = `${today.getFullYear()}${String(today.getMonth() + 1).padStart(2, '0')}`;
-    const [result] = await db.select({ total: count() }).from(orders);
-    const nextSeq = (Number(result?.total || 0) + 1).toString().padStart(4, '0');
-    return `ORD-${datePrefix}-${nextSeq}`;
+    const period = this.periodPrefix(new Date());
+    const seq = (await this.nextSequence('order', period)).toString().padStart(4, '0');
+    return `ORD-${period}-${seq}`;
   }
 
   static async generateSampleBarcode(prefix: string = 'SMP'): Promise<string> {
-    const today = new Date();
-    const datePrefix = `${today.getFullYear()}${String(today.getMonth() + 1).padStart(2, '0')}`;
-    const [result] = await db.select({ total: count() }).from(samples);
-    const nextSeq = (Number(result?.total || 0) + 1).toString().padStart(4, '0');
-    return `${prefix}-${datePrefix}-${nextSeq}`;
+    const period = this.periodPrefix(new Date());
+    const seq = (await this.nextSequence('sample_barcode', period)).toString().padStart(4, '0');
+    return `${prefix}-${period}-${seq}`;
   }
 
   static async createOrder(data: CreateOrder, createdByUserId: string) {
@@ -192,18 +213,24 @@ export class OrdersService {
 
   static async searchOrders(query: OrderSearchQuery) {
     const offset = (query.page - 1) * query.limit;
-    let whereCondition: any;
+    const conditions = [];
 
     if (query.query) {
-      whereCondition = or(
-        ilike(orders.orderNumber, `%${query.query}%`),
-        ilike(orders.referringDoctor, `%${query.query}%`)
+      conditions.push(
+        or(
+          ilike(orders.orderNumber, `%${query.query}%`),
+          ilike(orders.referringDoctor, `%${query.query}%`),
+          ilike(patients.fullName, `%${query.query}%`),
+          ilike(patients.mrn, `%${query.query}%`)
+        )
       );
     }
 
     if (query.status) {
-      whereCondition = eq(orders.status, query.status);
+      conditions.push(eq(orders.status, query.status));
     }
+
+    const whereCondition = conditions.length > 0 ? and(...conditions) : undefined;
 
     const orderList = await db
       .select({
@@ -232,6 +259,7 @@ export class OrdersService {
     const [totalResult] = await db
       .select({ total: count() })
       .from(orders)
+      .innerJoin(patients, eq(orders.patientId, patients.id))
       .where(whereCondition);
 
     return {
@@ -291,8 +319,22 @@ export class OrdersService {
 
   static async cancelOrder(id: string, cancelData: CancelOrder, cancelledByUserId: string) {
     const [order] = await db.select().from(orders).where(eq(orders.id, id)).limit(1);
-    if (!order) throw new Error('Order not found');
-    if (order.status === 'cancelled') throw new Error('Order is already cancelled');
+    if (!order) throw new HttpError(404, 'Order not found');
+    if (order.status === 'cancelled') throw new HttpError(400, 'Order is already cancelled');
+
+    // v0.3 rule: block cancellation after any result submission or approval
+    const items = await db.select({ id: orderItems.id }).from(orderItems).where(eq(orderItems.orderId, id));
+    const itemIds = items.map((i) => i.id);
+    if (itemIds.length > 0) {
+      const sets = await db
+        .select({ state: resultSets.state })
+        .from(resultSets)
+        .where(inArray(resultSets.orderItemId, itemIds));
+      const hasSubmittedOrApproved = sets.some((s) => s.state === 'submitted' || s.state === 'approved' || s.state === 'rejected');
+      if (hasSubmittedOrApproved) {
+        throw new HttpError(409, 'Order cannot be cancelled after results have been submitted');
+      }
+    }
 
     const [updated] = await db
       .update(orders)
@@ -312,5 +354,63 @@ export class OrdersService {
       .where(eq(orderItems.orderId, id));
 
     return this.getOrderById(updated.id);
+  }
+
+  static async correctPatientSnapshot(orderId: string, data: CorrectOrderPatientSnapshotInput, actorId: string) {
+    const [order] = await db.select().from(orders).where(eq(orders.id, orderId)).limit(1);
+    if (!order) throw new HttpError(404, 'Order not found');
+    if (order.status === 'cancelled') throw new HttpError(400, 'Cannot update patient identity on a cancelled order');
+
+    const prevSnapshot: any = order.patientSnapshot || {};
+    const originalSnapshot = prevSnapshot.originalSnapshot || {
+      patientNumber: prevSnapshot.patientNumber,
+      fullName: prevSnapshot.fullName,
+      gender: prevSnapshot.gender,
+      dateOfBirth: prevSnapshot.dateOfBirth ?? null,
+      age: prevSnapshot.age ?? null,
+      phone: prevSnapshot.phone ?? null
+    };
+
+    const nextSnapshot = {
+      ...prevSnapshot,
+      fullName: data.fullName,
+      gender: data.gender,
+      dateOfBirth: data.dateOfBirth ?? prevSnapshot.dateOfBirth ?? null,
+      age: data.age ?? prevSnapshot.age ?? null,
+      phone: data.phone ?? prevSnapshot.phone ?? null,
+      correctionReason: data.reason,
+      originalSnapshot
+    };
+
+    await db.transaction(async (tx) => {
+      await tx
+        .update(orders)
+        .set({
+          patientSnapshot: nextSnapshot,
+          updatedAt: new Date()
+        })
+        .where(eq(orders.id, orderId));
+
+      await tx.insert(auditLogs).values({
+        staffId: actorId,
+        action: 'CORRECT_ORDER_PATIENT_SNAPSHOT',
+        entityType: 'order',
+        entityId: orderId,
+        details: {
+          orderNumber: order.orderNumber,
+          reason: data.reason,
+          before: originalSnapshot,
+          after: {
+            fullName: nextSnapshot.fullName,
+            gender: nextSnapshot.gender,
+            dateOfBirth: nextSnapshot.dateOfBirth,
+            age: nextSnapshot.age,
+            phone: nextSnapshot.phone
+          }
+        }
+      });
+    });
+
+    return this.getOrderById(orderId);
   }
 }

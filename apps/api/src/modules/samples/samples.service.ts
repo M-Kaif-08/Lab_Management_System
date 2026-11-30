@@ -6,36 +6,38 @@ import {
   orders,
   orderItems,
   patients,
-  staffMembers
+  staffMembers,
+  resultSamples,
+  resultSets
 } from '@lab/db';
-import { eq, or, ilike, desc, count } from 'drizzle-orm';
+import { eq, or, ilike, desc, count, and } from 'drizzle-orm';
 import {
   SampleSearchQuery,
   RejectSample,
   RecollectSample
 } from '@lab/contracts';
+import { HttpError } from '../../middlewares/errorHandler.js';
 
 export class SamplesService {
   static async searchSamples(query: SampleSearchQuery) {
     const offset = (query.page - 1) * query.limit;
-    let whereCondition: any;
+    const conditions = [];
 
     if (query.status) {
-      whereCondition = eq(samples.status, query.status);
+      conditions.push(eq(samples.status, query.status));
     }
 
     if (query.query) {
-      const q = or(
-        ilike(samples.barcode, `%${query.query}%`),
-        ilike(orders.orderNumber, `%${query.query}%`),
-        ilike(patients.fullName, `%${query.query}%`)
+      conditions.push(
+        or(
+          ilike(samples.barcode, `%${query.query}%`),
+          ilike(orders.orderNumber, `%${query.query}%`),
+          ilike(patients.fullName, `%${query.query}%`)
+        )
       );
-      whereCondition = whereCondition ? andCondition(whereCondition, q) : q;
     }
 
-    function andCondition(c1: any, c2: any) {
-      return or(c1, c2); // drizzle simple filter
-    }
+    const whereCondition = conditions.length > 0 ? and(...conditions) : undefined;
 
     const sampleList = await db
       .select({
@@ -69,6 +71,8 @@ export class SamplesService {
     const [totalResult] = await db
       .select({ total: count() })
       .from(samples)
+      .innerJoin(orders, eq(samples.orderId, orders.id))
+      .innerJoin(patients, eq(orders.patientId, patients.id))
       .where(whereCondition);
 
     return {
@@ -242,9 +246,22 @@ export class SamplesService {
 
   static async reject(id: string, data: RejectSample, userId: string) {
     const [sample] = await db.select().from(samples).where(eq(samples.id, id)).limit(1);
-    if (!sample) throw new Error('Sample not found');
+    if (!sample) throw new HttpError(404, 'Sample not found');
     if (sample.status === 'rejected' || sample.status === 'completed') {
-      throw new Error(`Cannot reject sample in terminal '${sample.status}' status`);
+      throw new HttpError(400, `Cannot reject sample in terminal '${sample.status}' status`);
+    }
+
+    // v0.3 rule: cannot reject a sample already linked to a submitted or approved result set
+    const linkedResultSets = await db
+      .select({ state: resultSets.state })
+      .from(resultSamples)
+      .innerJoin(resultSets, eq(resultSamples.resultSetId, resultSets.id))
+      .where(eq(resultSamples.sampleId, id));
+    if (linkedResultSets.some((r) => r.state === 'submitted' || r.state === 'approved')) {
+      throw new HttpError(
+        409,
+        'Cannot reject sample because it is referenced by submitted or approved results. Follow the controlled amendment workflow first.'
+      );
     }
 
     const [updated] = await db

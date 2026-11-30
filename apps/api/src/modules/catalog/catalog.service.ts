@@ -1,5 +1,5 @@
 import { db, tests, testParameters, referenceRanges, panels, panelItems, specimenTypes } from '@lab/db';
-import { eq, or, ilike, desc, count, inArray } from 'drizzle-orm';
+import { eq, or, and, ilike, desc, count, inArray } from 'drizzle-orm';
 import {
   CreateTestCatalogItem,
   UpdateTestCatalogItem,
@@ -48,7 +48,7 @@ export class CatalogService {
     if (conditions.length === 1) {
       whereCondition = conditions[0];
     } else if (conditions.length > 1) {
-      whereCondition = or(...conditions);
+      whereCondition = and(...conditions);
     }
 
     const testList = await db

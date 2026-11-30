@@ -11,6 +11,10 @@ import { patientsRouter } from './modules/patients/patients.routes.js';
 import { catalogRouter } from './modules/catalog/catalog.routes.js';
 import { ordersRouter } from './modules/orders/orders.routes.js';
 import { samplesRouter } from './modules/samples/samples.routes.js';
+import { resultsRouter } from './modules/results/results.routes.js';
+import { reviewsRouter } from './modules/reviews/reviews.routes.js';
+import { reportsRouter } from './modules/reports/reports.routes.js';
+import { filesRouter } from './modules/files/files.routes.js';
 import { auditRouter } from './modules/audit/audit.routes.js';
 
 export const app = express();
@@ -39,6 +43,10 @@ app.use(`${API_PREFIX}/patients`, patientsRouter);
 app.use(`${API_PREFIX}/catalog`, catalogRouter);
 app.use(`${API_PREFIX}/orders`, ordersRouter);
 app.use(`${API_PREFIX}/samples`, samplesRouter);
+app.use(`${API_PREFIX}/results`, resultsRouter);
+app.use(`${API_PREFIX}/reviews`, reviewsRouter);
+app.use(`${API_PREFIX}/reports`, reportsRouter);
+app.use(`${API_PREFIX}/files`, filesRouter);
 app.use(`${API_PREFIX}/audit`, auditRouter);
 
 // Central Error Handler
