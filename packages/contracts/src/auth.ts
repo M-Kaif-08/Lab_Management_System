@@ -1,5 +1,6 @@
 import { z } from 'zod';
 import { RoleNameEnum, PermissionEnum } from './permissions.js';
+import { FinancialPermissionEnum } from './billing.js';
 
 export const LoginRequestSchema = z.object({
   username: z.string().min(3).max(50),
@@ -15,7 +16,8 @@ export const StaffUserSchema = z.object({
   phone: z.string().nullable().optional(),
   isActive: z.boolean(),
   roles: z.array(RoleNameEnum),
-  permissions: z.array(PermissionEnum)
+  permissions: z.array(PermissionEnum),
+  financialPermissions: z.array(FinancialPermissionEnum).optional()
 });
 export type StaffUser = z.infer<typeof StaffUserSchema>;
 

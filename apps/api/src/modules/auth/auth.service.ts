@@ -1,9 +1,9 @@
-import { db, staffMembers, staffRoles, roles, rolePermissions, permissions } from '@lab/db';
+import { db, staffMembers, staffRoles, roles, rolePermissions, permissions, staffPermissions } from '@lab/db';
 import { eq } from 'drizzle-orm';
 import argon2 from 'argon2';
 import jwt, { SignOptions } from 'jsonwebtoken';
 import { env } from '../../config/env.js';
-import { LoginRequest, RoleName, Permission } from '@lab/contracts';
+import { LoginRequest, RoleName, Permission, FinancialPermission } from '@lab/contracts';
 
 export class AuthService {
   static async login(data: LoginRequest) {
@@ -36,6 +36,14 @@ export class AuthService {
     const roleNames = userRoles.map(r => r.roleName as RoleName);
     const permCodes = Array.from(new Set(userPermissions.map(p => p.permCode as Permission)));
 
+    const financialGrants = await db
+      .select({ permission: staffPermissions.permission })
+      .from(staffPermissions)
+      .where(eq(staffPermissions.staffId, staff.id));
+    const financialPermissions = Array.from(
+      new Set(financialGrants.map((g) => g.permission as FinancialPermission))
+    );
+
     const userPayload = {
       id: staff.id,
       username: staff.username,
@@ -44,7 +52,8 @@ export class AuthService {
       phone: staff.phone,
       isActive: staff.isActive,
       roles: roleNames,
-      permissions: permCodes
+      permissions: permCodes,
+      financialPermissions
     };
 
     const token = jwt.sign(userPayload, env.JWT_SECRET, {

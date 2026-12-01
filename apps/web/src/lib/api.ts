@@ -37,3 +37,29 @@ export async function apiRequest<T = any>(
 
   return data as T;
 }
+
+export async function apiDownload(endpoint: string): Promise<Blob> {
+  const token = useAuthStore.getState().token;
+  const response = await fetch(`${API_BASE}${endpoint}`, {
+    headers: token ? { Authorization: `Bearer ${token}` } : {}
+  });
+
+  if (response.status === 401) {
+    useAuthStore.getState().logout();
+    window.location.href = '/login';
+    throw new Error('Session expired. Please log in again.');
+  }
+
+  if (!response.ok) {
+    let message = 'Download failed';
+    try {
+      const data = await response.json();
+      message = data.error || message;
+    } catch {
+      // Non-JSON error body
+    }
+    throw new Error(message);
+  }
+
+  return response.blob();
+}

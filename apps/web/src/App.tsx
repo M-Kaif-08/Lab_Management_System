@@ -11,7 +11,8 @@ import {
   QrCode,
   ClipboardList,
   CheckSquare,
-  FileText
+  FileText,
+  CreditCard
 } from 'lucide-react';
 import { LoginPage } from './features/auth/LoginPage.js';
 import { PatientsPage } from './features/patients/PatientsPage.js';
@@ -23,6 +24,7 @@ import { ReviewsPage } from './features/reviews/ReviewsPage.js';
 import { ReportsPage } from './features/reports/ReportsPage.js';
 import { SettingsPage } from './features/settings/SettingsPage.js';
 import { AuditPage } from './features/audit/AuditPage.js';
+import { BillingPage } from './features/billing/BillingPage.js';
 import { useAuthStore } from './stores/authStore.js';
 
 function ProtectedLayout({ children }: { children: React.ReactNode }) {
@@ -42,6 +44,7 @@ function ProtectedLayout({ children }: { children: React.ReactNode }) {
   const navItems: Array<{ label: string; path: string; icon: any; permissions?: string[] }> = [
     { label: 'Patients', path: '/patients', icon: Users },
     { label: 'Orders', path: '/orders', icon: ShoppingCart },
+    { label: 'Billing', path: '/billing', icon: CreditCard, permissions: ['billing:manage'] },
     { label: 'Sample Tracking', path: '/samples', icon: QrCode },
     { label: 'Result Entry', path: '/results', icon: ClipboardList, permissions: ['result:enter', 'result:approve', 'order:read'] },
     { label: 'Clinical Review', path: '/reviews', icon: CheckSquare, permissions: ['result:approve'] },
@@ -147,6 +150,13 @@ export function App() {
           }
         />
         <Route
+          path="/billing"
+          element={
+            <ProtectedLayout>
+              <BillingPage />
+            </ProtectedLayout>
+          }
+        />        <Route
           path="/results"
           element={
             <ProtectedLayout>

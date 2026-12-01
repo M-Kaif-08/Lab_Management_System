@@ -39,6 +39,7 @@ export const ROLE_DEFAULT_PERMISSIONS: Record<RoleName, Permission[]> = {
     'patient:write',
     'order:create',
     'order:read',
+    'billing:manage',
     'audit:read'
   ],
   receptionist: [

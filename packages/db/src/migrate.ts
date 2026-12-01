@@ -424,31 +424,138 @@ export async function runMigrations() {
       CREATE INDEX IF NOT EXISTS idx_report_results_set ON report_results(result_set_id);
     `);
 
-    // 9. Invoices & Payments (v0.4 preview)
+    // 9. Billing: invoices, payments, returns, receipts & idempotency (v0.4)
+    // The earlier "v0.4 preview" invoice/payment tables are replaced on upgrade.
     await client.query(`
+      DO $$
+      BEGIN
+        IF EXISTS (
+          SELECT 1 FROM information_schema.columns
+          WHERE table_schema = current_schema() AND table_name = 'invoices' AND column_name = 'total_amount'
+        ) THEN
+          DROP TABLE IF EXISTS payments CASCADE;
+          DROP TABLE IF EXISTS invoices CASCADE;
+        END IF;
+      END $$;
+
+      CREATE TABLE IF NOT EXISTS staff_permissions (
+        id UUID PRIMARY KEY DEFAULT uuid_generate_v4(),
+        staff_id UUID NOT NULL REFERENCES staff_members(id) ON DELETE CASCADE,
+        permission VARCHAR(30) NOT NULL CHECK (permission IN ('discount', 'invoice_adjust', 'refund', 'payment_reverse')),
+        granted_by UUID NOT NULL REFERENCES staff_members(id),
+        created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+        UNIQUE (staff_id, permission)
+      );
+      CREATE INDEX IF NOT EXISTS idx_staff_permissions_staff ON staff_permissions(staff_id);
+
       CREATE TABLE IF NOT EXISTS invoices (
         id UUID PRIMARY KEY DEFAULT uuid_generate_v4(),
-        invoice_number VARCHAR(30) NOT NULL UNIQUE,
-        order_id UUID NOT NULL REFERENCES orders(id) ON DELETE CASCADE,
-        total_amount NUMERIC(10, 2) NOT NULL,
-        discount_amount NUMERIC(10, 2) NOT NULL DEFAULT 0,
-        net_amount NUMERIC(10, 2) NOT NULL,
-        paid_amount NUMERIC(10, 2) NOT NULL DEFAULT 0,
-        balance_amount NUMERIC(10, 2) NOT NULL,
-        status VARCHAR(30) NOT NULL DEFAULT 'unpaid',
+        invoice_number VARCHAR(40) NOT NULL UNIQUE,
+        order_id UUID NOT NULL UNIQUE REFERENCES orders(id),
+        currency_code VARCHAR(3) NOT NULL CHECK (currency_code ~ '^[A-Z]{3}$'),
+        patient_snapshot JSONB NOT NULL,
+        lab_snapshot JSONB NOT NULL,
+        status VARCHAR(20) NOT NULL DEFAULT 'issued' CHECK (status IN ('issued', 'void')),
+        issued_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+        issued_by UUID NOT NULL REFERENCES staff_members(id),
+        subtotal NUMERIC(14, 2) NOT NULL CHECK (subtotal >= 0),
+        discount_total NUMERIC(14, 2) NOT NULL DEFAULT 0 CHECK (discount_total >= 0),
+        total NUMERIC(14, 2) NOT NULL CHECK (total >= 0),
+        voided_at TIMESTAMPTZ,
+        voided_by UUID REFERENCES staff_members(id),
+        void_reason TEXT,
+        created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+        updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+        CHECK (total = subtotal - discount_total),
+        CHECK (discount_total <= subtotal),
+        CHECK (
+          (status = 'issued' AND voided_at IS NULL AND voided_by IS NULL AND void_reason IS NULL) OR
+          (status = 'void' AND voided_at IS NOT NULL AND voided_by IS NOT NULL AND void_reason IS NOT NULL)
+        )
+      );
+      CREATE INDEX IF NOT EXISTS idx_invoices_issued_at ON invoices(issued_at DESC, id DESC);
+
+      CREATE TABLE IF NOT EXISTS invoice_items (
+        id UUID PRIMARY KEY DEFAULT uuid_generate_v4(),
+        invoice_id UUID NOT NULL REFERENCES invoices(id),
+        order_item_id UUID NOT NULL UNIQUE REFERENCES order_items(id),
+        position INT NOT NULL CHECK (position >= 0),
+        description TEXT NOT NULL,
+        quantity INT NOT NULL DEFAULT 1 CHECK (quantity = 1),
+        unit_price NUMERIC(14, 2) NOT NULL CHECK (unit_price >= 0),
+        discount_amount NUMERIC(14, 2) NOT NULL DEFAULT 0 CHECK (discount_amount >= 0),
+        discount_reason TEXT,
+        line_total NUMERIC(14, 2) NOT NULL CHECK (line_total >= 0),
+        created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+        UNIQUE (invoice_id, position),
+        CHECK (discount_amount <= unit_price),
+        CHECK (line_total = unit_price - discount_amount),
+        CHECK (discount_amount = 0 OR discount_reason IS NOT NULL)
+      );
+
+      CREATE TABLE IF NOT EXISTS invoice_adjustments (
+        id UUID PRIMARY KEY DEFAULT uuid_generate_v4(),
+        invoice_id UUID NOT NULL REFERENCES invoices(id),
+        kind VARCHAR(10) NOT NULL CHECK (kind IN ('debit', 'credit')),
+        amount NUMERIC(14, 2) NOT NULL CHECK (amount > 0),
+        reason TEXT NOT NULL CHECK (char_length(trim(reason)) > 0),
+        recorded_by UUID NOT NULL REFERENCES staff_members(id),
+        reverses_adjustment_id UUID UNIQUE REFERENCES invoice_adjustments(id),
         created_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
       );
+      CREATE INDEX IF NOT EXISTS idx_invoice_adjustments_invoice ON invoice_adjustments(invoice_id, created_at, id);
 
       CREATE TABLE IF NOT EXISTS payments (
         id UUID PRIMARY KEY DEFAULT uuid_generate_v4(),
-        invoice_id UUID NOT NULL REFERENCES invoices(id) ON DELETE CASCADE,
-        amount NUMERIC(10, 2) NOT NULL,
-        payment_method VARCHAR(30) NOT NULL DEFAULT 'cash',
-        reference_number VARCHAR(50),
-        received_by UUID NOT NULL REFERENCES staff_members(id),
-        notes TEXT,
+        invoice_id UUID NOT NULL REFERENCES invoices(id),
+        amount NUMERIC(14, 2) NOT NULL CHECK (amount > 0),
+        method VARCHAR(20) NOT NULL CHECK (method IN ('cash', 'bank_transfer', 'card', 'other')),
+        external_reference VARCHAR(200),
+        received_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+        recorded_by UUID NOT NULL REFERENCES staff_members(id),
         created_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
       );
+      CREATE INDEX IF NOT EXISTS idx_payments_invoice ON payments(invoice_id, received_at, id);
+      CREATE INDEX IF NOT EXISTS idx_payments_received ON payments(received_at, id);
+
+      CREATE TABLE IF NOT EXISTS payment_returns (
+        id UUID PRIMARY KEY DEFAULT uuid_generate_v4(),
+        payment_id UUID NOT NULL REFERENCES payments(id),
+        kind VARCHAR(20) NOT NULL CHECK (kind IN ('refund', 'reversal')),
+        amount NUMERIC(14, 2) NOT NULL CHECK (amount > 0),
+        reason TEXT NOT NULL CHECK (char_length(trim(reason)) > 0),
+        method VARCHAR(20) NOT NULL CHECK (method IN ('cash', 'bank_transfer', 'card', 'other')),
+        external_reference VARCHAR(200),
+        occurred_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+        recorded_by UUID NOT NULL REFERENCES staff_members(id),
+        created_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+      );
+      CREATE INDEX IF NOT EXISTS idx_payment_returns_payment ON payment_returns(payment_id, occurred_at, id);
+      CREATE INDEX IF NOT EXISTS idx_payment_returns_occurred ON payment_returns(occurred_at, id);
+
+      CREATE TABLE IF NOT EXISTS receipts (
+        id UUID PRIMARY KEY DEFAULT uuid_generate_v4(),
+        receipt_number VARCHAR(40) NOT NULL UNIQUE,
+        payment_id UUID UNIQUE REFERENCES payments(id),
+        return_id UUID UNIQUE REFERENCES payment_returns(id),
+        content_snapshot JSONB NOT NULL,
+        issued_by UUID NOT NULL REFERENCES staff_members(id),
+        created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+        CHECK (((payment_id IS NOT NULL)::int + (return_id IS NOT NULL)::int) = 1)
+      );
+
+      CREATE TABLE IF NOT EXISTS idempotency_records (
+        id UUID PRIMARY KEY DEFAULT uuid_generate_v4(),
+        actor_id UUID NOT NULL REFERENCES staff_members(id),
+        request_key VARCHAR(128) NOT NULL,
+        operation VARCHAR(100) NOT NULL,
+        request_hash BYTEA NOT NULL CHECK (octet_length(request_hash) = 32),
+        resource_type VARCHAR(100) NOT NULL,
+        resource_id UUID NOT NULL,
+        created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+        UNIQUE (actor_id, request_key)
+      );
+      CREATE INDEX IF NOT EXISTS idx_idempotency_resource ON idempotency_records(resource_type, resource_id);
     `);
 
     // 10. Audit Logs

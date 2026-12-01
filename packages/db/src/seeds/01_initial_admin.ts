@@ -111,6 +111,15 @@ export async function seedInitialAdmin() {
       phone: '+92 300 0000003',
       roleName: 'authorized_reviewer',
       plainHint: 'Reviewer@1234'
+    },
+    {
+      username: 'cashier',
+      passwordHash: '$argon2id$v=19$m=65536,t=3,p=4$60YRvTQDYkEwmMDsv82yAQ$w6Tko7JXioNl59u0m2csvUbqi+amAeSBWx7YAeRfgDY',
+      fullName: 'Billing Cashier',
+      email: 'cashier@labsystem.local',
+      phone: '+92 300 0000004',
+      roleName: 'cashier',
+      plainHint: 'Cashier@1234'
     }
   ];
 

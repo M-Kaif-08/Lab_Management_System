@@ -406,6 +406,194 @@ export class PdfService {
   }
 
   static async generateReceiptPdf(receiptData: any): Promise<Buffer> {
-    return Buffer.from(`Receipt for Invoice ${receiptData?.invoiceNumber || 'N/A'}`);
+    if (!receiptData || !receiptData.receiptNumber) {
+      throw new Error('Invalid receipt snapshot for PDF generation');
+    }
+
+    const PAGE_WIDTH = 595;
+    const PAGE_HEIGHT = 842;
+    const LEFT = 40;
+    const RIGHT = 555;
+    const ops: string[] = [];
+    let y = PAGE_HEIGHT - 45;
+
+    const drawText = (
+      x: number,
+      yPos: number,
+      text: string,
+      fontSize: number = 10,
+      bold: boolean = false,
+      rgb: string = '0.1 0.14 0.2'
+    ) => {
+      const font = bold ? 'F2' : 'F1';
+      ops.push(
+        `BT /${font} ${fontSize} Tf ${rgb} rg 1 0 0 1 ${x.toFixed(1)} ${yPos.toFixed(1)} Tm (${escapePdfText(text)}) Tj ET`
+      );
+    };
+    const drawLine = (x1: number, y1: number, x2: number, y2: number, rgb = '0.7 0.75 0.8', width = 0.75) => {
+      ops.push(`${width} w ${rgb} RG ${x1.toFixed(1)} ${y1.toFixed(1)} m ${x2.toFixed(1)} ${y2.toFixed(1)} l S`);
+    };
+    const drawRect = (x: number, yPos: number, w: number, h: number, fillRgb: string) => {
+      ops.push(`${fillRgb} rg ${x.toFixed(1)} ${yPos.toFixed(1)} ${w.toFixed(1)} ${h.toFixed(1)} re f`);
+    };
+
+    const lab = receiptData.lab || {};
+    const patient = receiptData.patient || {};
+    const balance = receiptData.balanceAtIssuance || {};
+    const timezone = lab.timezone || 'Asia/Karachi';
+    const kindLabel =
+      receiptData.kind === 'refund'
+        ? 'REFUND RECEIPT'
+        : receiptData.kind === 'reversal'
+          ? 'PAYMENT REVERSAL RECEIPT'
+          : 'PAYMENT RECEIPT';
+
+    // Header banner
+    drawRect(LEFT, y - 54, RIGHT - LEFT, 60, '0.05 0.42 0.42');
+    drawText(LEFT + 12, y - 14, String(lab.name || 'Laboratory').toUpperCase(), 15, true, '1 1 1');
+    if (lab.tagline) drawText(LEFT + 12, y - 28, lab.tagline, 9, false, '0.85 0.95 0.95');
+    drawText(
+      LEFT + 12,
+      y - 42,
+      `${lab.address || ''}${lab.city ? `, ${lab.city}` : ''} | Tel: ${lab.phone || ''}`,
+      8,
+      false,
+      '0.85 0.95 0.95'
+    );
+    y -= 72;
+
+    drawRect(LEFT, y - 18, RIGHT - LEFT, 22, '0.94 0.97 0.97');
+    drawText(LEFT + 8, y - 11, kindLabel, 11, true, '0.05 0.35 0.35');
+    drawText(RIGHT - 155, y - 11, `Receipt #: ${receiptData.receiptNumber}`, 9, true, '0.05 0.35 0.35');
+    y -= 32;
+
+    // Patient / invoice details
+    drawRect(LEFT, y - 58, RIGHT - LEFT, 62, '0.97 0.98 0.99');
+    drawLine(LEFT, y + 4, RIGHT, y + 4, '0.85 0.88 0.9');
+    drawLine(LEFT, y - 58, RIGHT, y - 58, '0.85 0.88 0.9');
+    drawText(LEFT + 10, y - 12, `Patient: ${patient.fullName || 'N/A'}`, 10, true);
+    drawText(RIGHT - 190, y - 12, `Invoice #: ${receiptData.invoiceNumber || 'N/A'}`, 9, true);
+    drawText(
+      LEFT + 10,
+      y - 28,
+      `MRN / ID: ${patient.patientNumber || 'N/A'}   |   Sex: ${patient.gender || 'N/A'}   |   Age: ${patient.age || 'N/A'}`,
+      8.5
+    );
+    drawText(LEFT + 10, y - 44, `Phone: ${patient.phone || 'N/A'}`, 8.5);
+    drawText(
+      RIGHT - 190,
+      y - 44,
+      `Date: ${formatInTimezone(receiptData.eventTime, timezone)}`,
+      8.5
+    );
+    y -= 78;
+
+    drawText(LEFT, y, 'TRANSACTION DETAILS', 10, true, '0.05 0.25 0.3');
+    y -= 16;
+    drawLine(LEFT, y + 6, RIGHT, y + 6, '0.7 0.75 0.8');
+
+    const rows: Array<[string, string]> = [
+      ['Transaction', kindLabel.replace(' RECEIPT', '')],
+      ['Amount', `${receiptData.currencyCode || ''} ${receiptData.amount || '0.00'}`.trim()],
+      ['Payment method', String(receiptData.method || '').replace(/_/g, ' ')],
+      ['Reference', receiptData.externalReference || '-'],
+      ['Recorded by', receiptData.recordedBy?.fullName || 'Staff'],
+      ['Event time', formatInTimezone(receiptData.eventTime, timezone)]
+    ];
+    if (receiptData.reason) rows.push(['Reason', receiptData.reason]);
+
+    for (const [label, value] of rows) {
+      drawText(LEFT + 4, y, label, 9, true, '0.3 0.35 0.4');
+      const wrapped = wrapText(value, 62);
+      drawText(LEFT + 170, y, wrapped[0] || '-', 9);
+      y -= 15;
+      if (label === 'Reason') {
+        for (const extra of wrapped.slice(1)) {
+          drawText(LEFT + 170, y, extra, 9);
+          y -= 13;
+        }
+      }
+    }
+
+    y -= 12;
+    drawText(LEFT, y, 'BALANCE AT ISSUANCE', 10, true, '0.05 0.25 0.3');
+    y -= 16;
+    drawRect(LEFT, y - 72, RIGHT - LEFT, 76, '0.97 0.98 0.99');
+    drawLine(LEFT, y + 4, RIGHT, y + 4, '0.85 0.88 0.9');
+    drawLine(LEFT, y - 72, RIGHT, y - 72, '0.85 0.88 0.9');
+
+    const currency = receiptData.currencyCode || '';
+    drawText(LEFT + 12, y - 16, 'Adjusted total', 9, false, '0.35 0.4 0.45');
+    drawText(LEFT + 180, y - 16, `${currency} ${balance.adjustedTotal || '0.00'}`.trim(), 9, true);
+    drawText(LEFT + 300, y - 16, 'Net paid', 9, false, '0.35 0.4 0.45');
+    drawText(LEFT + 420, y - 16, `${currency} ${balance.netPaid || '0.00'}`.trim(), 9, true);
+
+    drawText(LEFT + 12, y - 38, 'Outstanding', 9, false, '0.35 0.4 0.45');
+    drawText(LEFT + 180, y - 38, `${currency} ${balance.outstanding || '0.00'}`.trim(), 9, true, '0.72 0.1 0.1');
+    drawText(LEFT + 300, y - 38, 'Refund due', 9, false, '0.35 0.4 0.45');
+    drawText(LEFT + 420, y - 38, `${currency} ${balance.refundDue || '0.00'}`.trim(), 9, true, '0.05 0.45 0.3');
+
+    drawText(
+      LEFT + 12,
+      y - 60,
+      `Invoice total recorded on ${receiptData.schemaVersion === 1 ? 'an immutable issued invoice' : 'invoice'}.`,
+      8,
+      false,
+      '0.45 0.5 0.55'
+    );
+    y -= 92;
+
+    if (y > 120) {
+      for (const line of wrapText(
+        lab.reportFooter || 'This receipt is system generated. Retain it for your records.',
+        95
+      )) {
+        drawText(LEFT, y, line, 8, false, '0.45 0.5 0.55');
+        y -= 12;
+      }
+    }
+
+    // Footer
+    ops.push(`0.75 w 0.82 0.85 0.88 RG ${LEFT} 52 m ${RIGHT} 52 l S`);
+    ops.push(
+      `BT /F1 7.5 Tf 0.4 0.45 0.5 rg 1 0 0 1 ${LEFT} 40 Tm (${escapePdfText(`${lab.name || 'Laboratory'} | Receipt ${receiptData.receiptNumber}`)}) Tj ET`
+    );
+
+    // PDF assembly
+    const objects: string[] = [];
+    const addObj = (body: string): number => {
+      objects.push(body);
+      return objects.length;
+    };
+    const fontRegularId = addObj('<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica >>');
+    const fontBoldId = addObj('<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica-Bold >>');
+    const pagesPlaceholderId = addObj('');
+    const streamData = ops.join('\n');
+    const contentId = addObj(`<< /Length ${Buffer.byteLength(streamData, 'latin1')} >>\nstream\n${streamData}\nendstream`);
+    const pageId = addObj(
+      `<< /Type /Page /Parent ${pagesPlaceholderId} 0 R /MediaBox [0 0 ${PAGE_WIDTH} ${PAGE_HEIGHT}] /Resources << /Font << /F1 ${fontRegularId} 0 R /F2 ${fontBoldId} 0 R >> >> /Contents ${contentId} 0 R >>`
+    );
+    objects[pagesPlaceholderId - 1] = `<< /Type /Pages /Kids [${pageId} 0 R] /Count 1 >>`;
+    const catalogId = addObj(`<< /Type /Catalog /Pages ${pagesPlaceholderId} 0 R >>`);
+
+    const chunks: string[] = ['%PDF-1.4\n'];
+    const offsets: number[] = [0];
+    let byteOffset = Buffer.byteLength(chunks[0], 'latin1');
+    for (let i = 0; i < objects.length; i++) {
+      offsets.push(byteOffset);
+      const objStr = `${i + 1} 0 obj\n${objects[i]}\nendobj\n`;
+      chunks.push(objStr);
+      byteOffset += Buffer.byteLength(objStr, 'latin1');
+    }
+    const xrefOffset = byteOffset;
+    const xrefLines = [`xref\n0 ${objects.length + 1}\n0000000000 65535 f \n`];
+    for (let i = 1; i <= objects.length; i++) {
+      xrefLines.push(`${String(offsets[i]).padStart(10, '0')} 00000 n \n`);
+    }
+    chunks.push(
+      xrefLines.join(''),
+      `trailer\n<< /Size ${objects.length + 1} /Root ${catalogId} 0 R >>\nstartxref\n${xrefOffset}\n%%EOF\n`
+    );
+    return Buffer.from(chunks.join(''), 'latin1');
   }
 }

@@ -16,6 +16,12 @@ import { reviewsRouter } from './modules/reviews/reviews.routes.js';
 import { reportsRouter } from './modules/reports/reports.routes.js';
 import { filesRouter } from './modules/files/files.routes.js';
 import { auditRouter } from './modules/audit/audit.routes.js';
+import {
+  invoicesRouter,
+  paymentsRouter,
+  receiptsRouter,
+  financialPermissionsRouter
+} from './modules/billing/billing.routes.js';
 
 export const app = express();
 
@@ -48,6 +54,10 @@ app.use(`${API_PREFIX}/reviews`, reviewsRouter);
 app.use(`${API_PREFIX}/reports`, reportsRouter);
 app.use(`${API_PREFIX}/files`, filesRouter);
 app.use(`${API_PREFIX}/audit`, auditRouter);
+app.use(`${API_PREFIX}/invoices`, invoicesRouter);
+app.use(`${API_PREFIX}/payments`, paymentsRouter);
+app.use(`${API_PREFIX}/receipts`, receiptsRouter);
+app.use(`${API_PREFIX}/financial-permissions`, financialPermissionsRouter);
 
 // Central Error Handler
 app.use(errorHandler);
