@@ -1,8 +1,8 @@
 # Version roadmap
 
 **Updated:** 2026-12-03  
-**Status:** v0.1–v0.5 implemented; v0.5 acceptance evidence remains, then v1.0 pilot readiness.  
-**Current target:** v0.5 verification — Administration.
+**Status:** v0.1–v0.5 implemented and verified; v1.0 pilot readiness is next.  
+**Current target:** v1.0 — Pilot readiness.
 
 ## How development progresses
 
@@ -28,7 +28,7 @@ No dates are committed yet. A version is complete when its acceptance criteria p
 | v0.2 | Staff can register patients, order tests and track samples | Implemented |
 | v0.3 | Staff can enter, approve and print results | Implemented |
 | v0.4 | Staff can invoice orders and record payments | Implemented |
-| v0.5 | Staff can manage routine operations and inspect activity | Implemented — verification pending |
+| v0.5 | Staff can manage routine operations and inspect activity | Implemented and verified |
 | v1.0 | The integrated application is ready for a supervised lab pilot | Planned |
 
 ## v0.1 — Foundation

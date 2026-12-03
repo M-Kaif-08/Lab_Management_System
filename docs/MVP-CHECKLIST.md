@@ -1,7 +1,7 @@
 # MVP delivery checklist
 
 **Updated:** 2026-12-03  
-**Current state:** v0.1–v0.5 implemented. Results, reports, billing and the v0.5 administration screens — operational dashboard, financial summaries, audit search, staff/access management and version-checked policy confirmation — are in the codebase. The v0.5 verification gate has not yet been run against a migrated database in this environment, so the milestone remains unchecked below.
+**Current state:** v0.1–v0.5 implemented and v0.5 verified against a migrated database. Results, reports, billing and the v0.5 administration screens — operational dashboard, financial summaries, audit search, staff/access management and version-checked policy confirmation — are in the codebase.
 
 ## Delivery order
 
@@ -26,16 +26,37 @@ Stages v0.2 through v0.4 together deliver the first complete patient-to-report-a
 - [x] v0.2 Registration and ordering
 - [x] v0.3 Results and reports
 - [x] v0.4 Billing
-- [ ] v0.5 Administration — implemented, verification pending
+- [x] v0.5 Administration
 - [ ] v1.0 Pilot readiness
 
 v1.0 denotes supervised pilot readiness, not an automatic commercial launch. Client-specific clinical/operational validation remains required.
 
+## v0.5 verification evidence
+
+Run on 2026-12-03 against a migrated local PostgreSQL 19 database:
+
+```text
+npm run build
+npm run db:migrate
+npm run db:seed
+npm run verify:v05
+```
+
+`npm run verify:v05` starts the built API if needed, inserts an isolated non-zero invoice/payment/refund fixture, and removes it afterwards. All **43 checks passed**, covering:
+
+- Dashboard work queue, daily activity and recent orders reconcile to source records.
+- Dashboard and financial-summary collections, returns, net movement, payment methods and outstanding balances reconcile to source records (verified with a non-zero 400/100/700 fixture).
+- Payment event dates and capture dates are bucketed in the lab timezone.
+- Local-day ranges are half-open and DST-safe: 24h in Karachi, 23h on US spring-forward, 25h on US fall-back.
+- Technician role receives `403` on financial summaries, audit events, staff administration and policy settings.
+- Policy edits increment the row version, clear confirmation, require a reason, reject stale versions with `409`, record actor/time, and write audit entries.
+- Role changes, financial grants and financial revokes invalidate existing sessions immediately; the last active administrator cannot be deactivated.
+
+The verification restores policy and staff state, including the pre-run confirmation state. The pilot still requires a real administrator to review and confirm the final clinical, release and payment policies in Settings.
+
 ## Next action
 
-Verify [v0.5 administration](RELEASE-SPECIFICATIONS.md#v05--administration) on a migrated database: run the settings migration, reconcile dashboard and financial totals to source records, test timezone-boundary filtering, confirm restricted roles cannot reach report/audit data, and exercise policy confirmation plus session invalidation after role and financial-grant changes. Record commands and outcomes here before checking off the milestone.
-
-Before implementing clinical modules, settle the relevant [pilot lab details](REQUIREMENTS.md#details-to-settle-with-the-pilot-lab). Record actual commands, outcomes and defects alongside delivered code before checking off milestones.
+Begin [v1.0 pilot readiness](RELEASE-SPECIFICATIONS.md#v10--pilot-readiness): installation/configuration for local and VPS hosting, backup and restore on a fresh installation, upgrade/migration checks, monitoring and staff training. Confirm the [pilot lab details](REQUIREMENTS.md#details-to-settle-with-the-pilot-lab) before the supervised workflow run.
 
 ## Scope references
 
