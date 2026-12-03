@@ -1,7 +1,7 @@
 # MVP delivery checklist
 
-**Updated:** 2026-12-01  
-**Current state:** v0.1–v0.4 implemented. Results entry, independent review, immutable PDF report versions, traceable amendments, invoices, authorized discounts/adjustments, full/partial payments, receipts, refunds/reversals and outstanding balances are functional; v0.5 administration remains planned.
+**Updated:** 2026-12-03  
+**Current state:** v0.1–v0.5 implemented. Results, reports, billing and the v0.5 administration screens — operational dashboard, financial summaries, audit search, staff/access management and version-checked policy confirmation — are in the codebase. The v0.5 verification gate has not yet been run against a migrated database in this environment, so the milestone remains unchecked below.
 
 ## Delivery order
 
@@ -26,14 +26,14 @@ Stages v0.2 through v0.4 together deliver the first complete patient-to-report-a
 - [x] v0.2 Registration and ordering
 - [x] v0.3 Results and reports
 - [x] v0.4 Billing
-- [ ] v0.5 Administration
+- [ ] v0.5 Administration — implemented, verification pending
 - [ ] v1.0 Pilot readiness
 
 v1.0 denotes supervised pilot readiness, not an automatic commercial launch. Client-specific clinical/operational validation remains required.
 
 ## Next action
 
-Implement [v0.5 administration](RELEASE-SPECIFICATIONS.md#v05--administration) on the v0.4 billing foundation: operational dashboard, financial collection/outstanding summaries, audit search, complete staff/lab settings and policy confirmation.
+Verify [v0.5 administration](RELEASE-SPECIFICATIONS.md#v05--administration) on a migrated database: run the settings migration, reconcile dashboard and financial totals to source records, test timezone-boundary filtering, confirm restricted roles cannot reach report/audit data, and exercise policy confirmation plus session invalidation after role and financial-grant changes. Record commands and outcomes here before checking off the milestone.
 
 Before implementing clinical modules, settle the relevant [pilot lab details](REQUIREMENTS.md#details-to-settle-with-the-pilot-lab). Record actual commands, outcomes and defects alongside delivered code before checking off milestones.
 

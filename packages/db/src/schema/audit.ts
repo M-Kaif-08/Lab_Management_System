@@ -8,6 +8,7 @@ export const auditLogs = pgTable('audit_logs', {
   entityType: varchar('entity_type', { length: 50 }).notNull(),
   entityId: varchar('entity_id', { length: 50 }),
   details: jsonb('details'),
+  outcome: varchar('outcome', { length: 20 }).notNull().default('success'),
   ipAddress: varchar('ip_address', { length: 50 }),
   createdAt: timestamp('created_at', { withTimezone: true }).defaultNow().notNull()
 });

@@ -1,4 +1,4 @@
-import { pgTable, uuid, varchar, boolean, timestamp, primaryKey } from 'drizzle-orm/pg-core';
+import { pgTable, uuid, varchar, boolean, integer, timestamp, primaryKey } from 'drizzle-orm/pg-core';
 
 export const staffMembers = pgTable('staff_members', {
   id: uuid('id').primaryKey().defaultRandom(),
@@ -8,6 +8,8 @@ export const staffMembers = pgTable('staff_members', {
   email: varchar('email', { length: 100 }),
   phone: varchar('phone', { length: 30 }),
   isActive: boolean('is_active').notNull().default(true),
+  /** Bumped whenever roles, activation or credentials change; invalidates issued tokens. */
+  tokenVersion: integer('token_version').notNull().default(1),
   createdAt: timestamp('created_at', { withTimezone: true }).defaultNow().notNull(),
   updatedAt: timestamp('updated_at', { withTimezone: true }).defaultNow().notNull()
 });

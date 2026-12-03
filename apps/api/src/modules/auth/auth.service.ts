@@ -56,9 +56,11 @@ export class AuthService {
       financialPermissions
     };
 
-    const token = jwt.sign(userPayload, env.JWT_SECRET, {
-      expiresIn: '8h'
-    });
+    const token = jwt.sign(
+      { ...userPayload, tokenVersion: staff.tokenVersion },
+      env.JWT_SECRET,
+      { expiresIn: '8h' }
+    );
 
     return { user: userPayload, token };
   }

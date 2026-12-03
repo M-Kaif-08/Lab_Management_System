@@ -5,6 +5,7 @@ import { authenticate } from '../../middlewares/authenticate.js';
 import { authorizeAny } from '../../middlewares/authorize.js';
 import { HttpError } from '../../middlewares/errorHandler.js';
 import { StorageService } from '../../services/storage.service.js';
+import { PolicyService } from '../settings/policy.service.js';
 
 export const filesRouter = Router();
 
@@ -34,7 +35,8 @@ filesRouter.get(
         .select({
           version: reportVersions.version,
           state: reportVersions.state,
-          orderNumber: orders.orderNumber
+          orderNumber: orders.orderNumber,
+          orderId: reports.orderId
         })
         .from(reportVersions)
         .innerJoin(reports, eq(reportVersions.reportId, reports.id))
@@ -44,6 +46,22 @@ filesRouter.get(
 
       if (!rel || rel.state !== 'released') {
         throw new HttpError(403, 'Unapproved or unreleased report artifacts cannot be downloaded');
+      }
+
+      // Routine delivery may wait for payment. Authorized reviewers must keep
+      // access for review and corrections regardless of the payment state.
+      const policy = await PolicyService.getPolicy();
+      if (
+        policy.requireFullPaymentForDelivery &&
+        !(req.user?.permissions || []).includes('report:release')
+      ) {
+        const balance = await PolicyService.getOrderOutstanding(rel.orderId);
+        if (balance.unpaid) {
+          throw new HttpError(
+            403,
+            `Report delivery requires full payment. Outstanding balance: ${balance.outstanding}`
+          );
+        }
       }
 
       const bytes = await StorageService.readFileVerified(fileRow.storageKey, fileRow.sha256);

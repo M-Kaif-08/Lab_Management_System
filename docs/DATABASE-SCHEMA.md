@@ -1,7 +1,7 @@
 # Database schema — v0.1 through v1.0
 
 **Updated:** 2026-11-07  
-**Status:** Complete planned schema coverage for the release roadmap. No SQL migrations or database acceptance tests have been implemented.
+**Status:** v0.1–v0.5 schema implemented in versioned, idempotent migrations. Database acceptance tests and the v1.0 restore/upgrade evidence remain outstanding.
 
 One customer installation has one PostgreSQL database. Each release adds to the prior schema; local and VPS installations use the same structure. This index is the starting point. Per-version files define columns, constraints, indexes, transactions and verification requirements.
 
@@ -16,7 +16,7 @@ One customer installation has one PostgreSQL database. Each release adds to the 
 | v0.5 | Explicit lab policy columns and reporting queries/views; reuse staff/settings/audit tables | [Administration](database/V0.5-V1.0.md#v05-schema-changes) |
 | v1.0 | Cumulative schema verification, upgrades, backups, restore and measured index changes | [Operational gate](database/V0.5-V1.0.md#v10-database-and-operational-gate) |
 
-There are 39 planned tables by v0.4. v0.5 and v1.0 do not add tables merely to match a release number. SQL views and indexes are distinct from domain tables.
+v0.4 defines the clinical and financial tables. v0.5 adds the single-row `lab_settings` policy table plus session-version and audit-outcome columns; v1.0 does not add tables merely to match a release number. SQL views and indexes are distinct from domain tables.
 
 ## Main relationships
 

@@ -558,6 +558,38 @@ export async function runMigrations() {
       CREATE INDEX IF NOT EXISTS idx_idempotency_resource ON idempotency_records(resource_type, resource_id);
     `);
 
+    // 9b. Administration (v0.5): explicit lab policy settings and session versions
+    await client.query(`ALTER TABLE staff_members ADD COLUMN IF NOT EXISTS token_version INT NOT NULL DEFAULT 1;`);
+
+    await client.query(`
+      CREATE TABLE IF NOT EXISTS lab_settings (
+        id UUID PRIMARY KEY DEFAULT uuid_generate_v4(),
+        singleton BOOLEAN NOT NULL DEFAULT TRUE UNIQUE,
+        allow_self_review BOOLEAN NOT NULL DEFAULT FALSE,
+        allow_partial_reports BOOLEAN NOT NULL DEFAULT TRUE,
+        require_full_payment_for_delivery BOOLEAN NOT NULL DEFAULT FALSE,
+        policies_confirmed_at TIMESTAMPTZ,
+        policies_confirmed_by UUID REFERENCES staff_members(id),
+        row_version BIGINT NOT NULL DEFAULT 1 CHECK (row_version > 0),
+        updated_by UUID REFERENCES staff_members(id),
+        updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+        CHECK ((policies_confirmed_at IS NULL) = (policies_confirmed_by IS NULL))
+      );
+    `);
+
+    // Copy the effective v0.3/v0.4 deployment configuration into settings
+    // exactly once. Later policy changes are made through the settings API.
+    await client.query(
+      `INSERT INTO lab_settings (allow_self_review, allow_partial_reports, require_full_payment_for_delivery)
+       SELECT $1, $2, $3
+       WHERE NOT EXISTS (SELECT 1 FROM lab_settings);`,
+      [
+        process.env.ALLOW_SELF_REVIEW === 'true',
+        process.env.ALLOW_PARTIAL_RELEASE !== 'false',
+        process.env.REQUIRE_FULL_PAYMENT_FOR_DELIVERY === 'true'
+      ]
+    );
+
     // 10. Audit Logs
     await client.query(`
       CREATE TABLE IF NOT EXISTS audit_logs (
@@ -567,16 +599,25 @@ export async function runMigrations() {
         entity_type VARCHAR(50) NOT NULL,
         entity_id VARCHAR(50),
         details JSONB,
+        outcome VARCHAR(20) NOT NULL DEFAULT 'success',
         ip_address VARCHAR(50),
         created_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
       );
+      ALTER TABLE audit_logs ADD COLUMN IF NOT EXISTS outcome VARCHAR(20) NOT NULL DEFAULT 'success';
+      CREATE INDEX IF NOT EXISTS idx_audit_logs_created ON audit_logs(created_at DESC, id DESC);
+      CREATE INDEX IF NOT EXISTS idx_audit_logs_actor_created ON audit_logs(staff_id, created_at DESC);
+      CREATE INDEX IF NOT EXISTS idx_audit_logs_action_created ON audit_logs(action, created_at DESC);
     `);
 
     await client.query('COMMIT');
     console.log('Database tables successfully created!');
-  } catch (error) {
-    await client.query('ROLLBACK');
-    console.error('Migration failed:', error);
+  } catch (error: any) {
+    await client.query('ROLLBACK').catch(() => {});
+    console.error('Migration failed:', error?.message || error);
+    if (error?.detail) console.error('Detail:', error.detail);
+    if (error?.hint) console.error('Hint:', error.hint);
+    if (error?.position) console.error('Position:', error.position);
+    if (error?.where) console.error('Where:', error.where);
     throw error;
   } finally {
     client.release();
@@ -586,5 +627,11 @@ export async function runMigrations() {
 if (process.argv[1]?.includes('migrate')) {
   runMigrations()
     .then(() => pool.end())
-    .catch(() => process.exit(1));
+    .catch(async (error: any) => {
+      // Log here as well: an immediate process.exit can swallow buffered
+      // stderr on Windows, which previously hid the real migration failure.
+      console.error('[Migration Error]', error?.message || error);
+      await pool.end().catch(() => {});
+      process.exit(1);
+    });
 }

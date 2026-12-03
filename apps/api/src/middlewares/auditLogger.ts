@@ -17,6 +17,7 @@ export function auditLog(action: string, entityType: string) {
             path: req.originalUrl,
             params: req.params
           },
+          outcome: 'success',
           ipAddress: req.ip || req.socket.remoteAddress
         }).catch(err => console.error('[AuditLog Error]', err));
       }

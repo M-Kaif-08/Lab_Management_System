@@ -7,3 +7,4 @@ export * from './order.js';
 export * from './sample.js';
 export * from './result.js';
 export * from './billing.js';
+export * from './admin.js';

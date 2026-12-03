@@ -16,6 +16,10 @@ import { reviewsRouter } from './modules/reviews/reviews.routes.js';
 import { reportsRouter } from './modules/reports/reports.routes.js';
 import { filesRouter } from './modules/files/files.routes.js';
 import { auditRouter } from './modules/audit/audit.routes.js';
+import { settingsRouter } from './modules/settings/settings.routes.js';
+import { usersRouter } from './modules/users/users.routes.js';
+import { dashboardRouter } from './modules/dashboard/dashboard.routes.js';
+import { financialSummariesRouter } from './modules/dashboard/financial-summaries.routes.js';
 import {
   invoicesRouter,
   paymentsRouter,
@@ -54,6 +58,11 @@ app.use(`${API_PREFIX}/reviews`, reviewsRouter);
 app.use(`${API_PREFIX}/reports`, reportsRouter);
 app.use(`${API_PREFIX}/files`, filesRouter);
 app.use(`${API_PREFIX}/audit`, auditRouter);
+app.use(`${API_PREFIX}/audit-events`, auditRouter);
+app.use(`${API_PREFIX}/settings`, settingsRouter);
+app.use(`${API_PREFIX}/users`, usersRouter);
+app.use(`${API_PREFIX}/dashboard`, dashboardRouter);
+app.use(`${API_PREFIX}/financial-summaries`, financialSummariesRouter);
 app.use(`${API_PREFIX}/invoices`, invoicesRouter);
 app.use(`${API_PREFIX}/payments`, paymentsRouter);
 app.use(`${API_PREFIX}/receipts`, receiptsRouter);

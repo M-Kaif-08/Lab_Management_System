@@ -13,9 +13,9 @@ import {
 } from '@lab/db';
 import { eq, desc, inArray, sql } from 'drizzle-orm';
 import { ReviewDecisionInput, ReviewQueueQuery } from '@lab/contracts';
-import { env } from '../../config/env.js';
 import { HttpError } from '../../middlewares/errorHandler.js';
 import { ResultsService } from '../results/results.service.js';
+import { PolicyService } from '../settings/policy.service.js';
 
 const ELIGIBLE_SAMPLE_STATUSES = new Set(['received', 'processing', 'completed']);
 
@@ -124,6 +124,7 @@ export class ReviewsService {
 
   static async decide(resultSetId: string, data: ReviewDecisionInput, reviewerId: string) {
     let createdReplacementDraftId: string | null = null;
+    const policy = await PolicyService.getPolicy();
 
     await db.transaction(async (tx) => {
       const [rs] = await tx.select().from(resultSets).where(eq(resultSets.id, resultSetId)).limit(1);
@@ -159,7 +160,7 @@ export class ReviewsService {
         throw new HttpError(409, 'This result revision already has a review decision');
       }
 
-      if (!env.ALLOW_SELF_REVIEW && (lockedRs.enteredBy === reviewerId || lockedRs.submittedBy === reviewerId)) {
+      if (!policy.allowSelfReview && (lockedRs.enteredBy === reviewerId || lockedRs.submittedBy === reviewerId)) {
         throw new HttpError(
           403,
           'Self-review is disabled: the staff member who entered or submitted results cannot approve or reject them'

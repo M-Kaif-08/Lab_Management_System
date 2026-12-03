@@ -1249,6 +1249,13 @@ export class BillingService {
         })
         .onConflictDoNothing();
 
+      // Financial grants are carried inside the session token, so existing
+      // sessions must be reissued after a change.
+      await tx
+        .update(staffMembers)
+        .set({ tokenVersion: sql`${staffMembers.tokenVersion} + 1` })
+        .where(eq(staffMembers.id, input.staffId));
+
       await tx.insert(auditLogs).values({
         staffId: actorId,
         action: 'GRANT_FINANCIAL_PERMISSION',
@@ -1272,6 +1279,10 @@ export class BillingService {
 
     await db.transaction(async (tx) => {
       await tx.delete(staffPermissions).where(eq(staffPermissions.id, grantId));
+      await tx
+        .update(staffMembers)
+        .set({ tokenVersion: sql`${staffMembers.tokenVersion} + 1` })
+        .where(eq(staffMembers.id, grant.staffId));
 
       await tx.insert(auditLogs).values({
         staffId: actorId,

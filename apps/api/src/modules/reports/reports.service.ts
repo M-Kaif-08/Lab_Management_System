@@ -19,10 +19,10 @@ import {
 } from '@lab/db';
 import { eq, desc, asc, inArray, sql } from 'drizzle-orm';
 import { PublishReportInput } from '@lab/contracts';
-import { env } from '../../config/env.js';
 import { HttpError } from '../../middlewares/errorHandler.js';
 import { PdfService, ReportContentSnapshot } from '../../services/pdf.service.js';
 import { StorageService } from '../../services/storage.service.js';
+import { PolicyService } from '../settings/policy.service.js';
 
 export class ReportsService {
   static async listOrdersForReports(queryStr?: string) {
@@ -299,6 +299,7 @@ export class ReportsService {
 
     if (!orderRow) throw new HttpError(404, 'Order not found');
 
+    const policy = await PolicyService.getPolicy();
     const [rep] = await db.select().from(reports).where(eq(reports.orderId, orderId)).limit(1);
     const versions = rep
       ? await db
@@ -391,7 +392,7 @@ export class ReportsService {
         createdAt: orderRow.createdAt.toISOString()
       },
       policy: {
-        allowPartialRelease: env.ALLOW_PARTIAL_RELEASE
+        allowPartialRelease: policy.allowPartialReports
       },
       requiresCorrectionReason,
       correctionReasonHint,
@@ -407,6 +408,8 @@ export class ReportsService {
   }
 
   static async publishReport(orderId: string, input: PublishReportInput, userId: string) {
+    const policy = await PolicyService.getPolicy();
+
     // Phase 1: Lock order, order_items, report, and insert 'building' version
     const buildState = await db.transaction(async (tx) => {
       await tx.execute(sql`SELECT id FROM orders WHERE id = ${orderId}::uuid FOR UPDATE`);
@@ -433,7 +436,7 @@ export class ReportsService {
       if (ctx.includedSets.length === 0) {
         throw new HttpError(400, 'At least one approved test result is required before publishing a report');
       }
-      if (ctx.pendingTests.length > 0 && !env.ALLOW_PARTIAL_RELEASE) {
+      if (ctx.pendingTests.length > 0 && !policy.allowPartialReports) {
         throw new HttpError(400, 'Partial report release is disabled while tests remain pending');
       }
 

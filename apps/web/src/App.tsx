@@ -12,9 +12,15 @@ import {
   ClipboardList,
   CheckSquare,
   FileText,
-  CreditCard
+  CreditCard,
+  LayoutDashboard,
+  Wallet,
+  UserCog
 } from 'lucide-react';
 import { LoginPage } from './features/auth/LoginPage.js';
+import { DashboardPage } from './features/dashboard/DashboardPage.js';
+import { FinancialsPage } from './features/financials/FinancialsPage.js';
+import { StaffPage } from './features/staff/StaffPage.js';
 import { PatientsPage } from './features/patients/PatientsPage.js';
 import { CatalogPage } from './features/catalog/CatalogPage.js';
 import { OrdersPage } from './features/orders/OrdersPage.js';
@@ -42,16 +48,19 @@ function ProtectedLayout({ children }: { children: React.ReactNode }) {
   };
 
   const navItems: Array<{ label: string; path: string; icon: any; permissions?: string[] }> = [
+    { label: 'Dashboard', path: '/dashboard', icon: LayoutDashboard },
     { label: 'Patients', path: '/patients', icon: Users },
     { label: 'Orders', path: '/orders', icon: ShoppingCart },
     { label: 'Billing', path: '/billing', icon: CreditCard, permissions: ['billing:manage'] },
+    { label: 'Financial Summaries', path: '/financials', icon: Wallet, permissions: ['billing:manage'] },
     { label: 'Sample Tracking', path: '/samples', icon: QrCode },
     { label: 'Result Entry', path: '/results', icon: ClipboardList, permissions: ['result:enter', 'result:approve', 'order:read'] },
     { label: 'Clinical Review', path: '/reviews', icon: CheckSquare, permissions: ['result:approve'] },
     { label: 'Reports', path: '/reports', icon: FileText, permissions: ['report:release', 'order:read'] },
     { label: 'Test Catalog', path: '/catalog', icon: FlaskConical },
+    { label: 'Staff & Access', path: '/staff', icon: UserCog, permissions: ['staff:manage'] },
     { label: 'Lab Settings', path: '/settings', icon: Settings },
-    { label: 'Audit Trail', path: '/audit', icon: ShieldCheck }
+    { label: 'Audit Trail', path: '/audit', icon: ShieldCheck, permissions: ['audit:read'] }
   ];
 
   const canSee = (permissions?: string[]) =>
@@ -126,6 +135,14 @@ export function App() {
       <Routes>
         <Route path="/login" element={<LoginPage />} />
         <Route
+          path="/dashboard"
+          element={
+            <ProtectedLayout>
+              <DashboardPage />
+            </ProtectedLayout>
+          }
+        />
+        <Route
           path="/patients"
           element={
             <ProtectedLayout>
@@ -189,6 +206,22 @@ export function App() {
           }
         />
         <Route
+          path="/financials"
+          element={
+            <ProtectedLayout>
+              <FinancialsPage />
+            </ProtectedLayout>
+          }
+        />
+        <Route
+          path="/staff"
+          element={
+            <ProtectedLayout>
+              <StaffPage />
+            </ProtectedLayout>
+          }
+        />
+        <Route
           path="/settings"
           element={
             <ProtectedLayout>
@@ -204,7 +237,7 @@ export function App() {
             </ProtectedLayout>
           }
         />
-        <Route path="*" element={<Navigate to="/patients" replace />} />
+        <Route path="*" element={<Navigate to="/dashboard" replace />} />
       </Routes>
     </BrowserRouter>
   );
