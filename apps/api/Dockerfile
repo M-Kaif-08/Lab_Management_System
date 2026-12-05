@@ -6,6 +6,7 @@ COPY package*.json ./
 COPY packages/contracts/package*.json ./packages/contracts/
 COPY packages/db/package*.json ./packages/db/
 COPY apps/api/package*.json ./apps/api/
+COPY apps/web/package*.json ./apps/web/
 RUN npm ci
 
 COPY packages/contracts ./packages/contracts
@@ -23,6 +24,7 @@ COPY package*.json ./
 COPY packages/contracts/package*.json ./packages/contracts/
 COPY packages/db/package*.json ./packages/db/
 COPY apps/api/package*.json ./apps/api/
+COPY apps/web/package*.json ./apps/web/
 RUN npm ci --omit=dev
 
 COPY --from=builder /app/packages/contracts/dist ./packages/contracts/dist

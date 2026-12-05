@@ -2,7 +2,7 @@
 
 One software product for independent diagnostic laboratories. Each customer receives a separate installation, hosted inside their lab or on a VPS, using the same codebase.
 
-**Project status:** v0.1–v0.5 are implemented and verified in the monorepo (foundation, registration/ordering, results/reports, billing, and administration). v1.0 pilot readiness remains.
+**Project status:** v0.1–v0.5 are implemented and verified in the monorepo (foundation, registration/ordering, results/reports, billing, and administration). v1.0 pilot readiness is in progress: local Docker deployment and database/file backup-restore have been verified.
 
 ## Documentation
 
@@ -21,4 +21,4 @@ Read these in order:
 
 Requirements define product scope; the roadmap defines release order; release specifications define behavior and acceptance; the database overview links the detailed schema for each version. The MVP checklist tracks verified delivery. All designs are planned: no written specification means a feature already works.
 
-**Next step:** Begin [v1.0 pilot readiness](docs/RELEASE-SPECIFICATIONS.md#v10--pilot-readiness): installation, backup/restore verification, monitoring and staff training. The v0.5 acceptance evidence is recorded in the [MVP checklist](docs/MVP-CHECKLIST.md). Confirm client-specific clinical and operational details listed in the requirements before implementing affected workflows.
+**Next step:** Complete [v1.0 pilot readiness](docs/RELEASE-SPECIFICATIONS.md#v10--pilot-readiness): VPS isolation/cutover, stepwise upgrade recovery, monitoring, disconnected-operation drill and staff training. Local deployment and backup/restore evidence is recorded in the [MVP checklist](docs/MVP-CHECKLIST.md) and [deployment guide](docs/DEPLOYMENT.md). Confirm client-specific clinical and operational details listed in the requirements before implementing affected workflows.

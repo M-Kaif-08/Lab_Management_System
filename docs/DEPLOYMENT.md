@@ -1,7 +1,8 @@
 # Deployment and recovery plan
 
-**Updated:** 2026-11-07  
-**Status:** Design requirements; runnable installation commands and scripts will be added with implementation.
+**Updated:** 2026-12-05
+
+**Status:** Local Docker installation and backup/restore are implemented and verified. VPS isolation and staff-confirmed workflow evidence remain open.
 
 ## Hosting options
 
@@ -27,6 +28,64 @@ Use the same release with different configuration. Bundle frontend assets and re
 - For local service, document startup after reboot, UPS coverage and recovery from hardware failure.
 
 Server operating system, sizing, certificate approach and detailed commands remain implementation/client setup decisions. Docker packages services; it does not supply backups or automatic failover.
+
+## Local Docker installation (pilot)
+
+Prerequisites: Docker Engine or Docker Desktop with Compose v2, plus Git Bash on Windows for the shell scripts.
+
+```bash
+cd deploy
+cp env/.env.local.example .env
+# Edit .env: HOST_PORT, DB_PASSWORD, JWT_SECRET, LAB_NAME, TIMEZONE, CURRENCY.
+docker compose build
+docker compose up -d
+docker compose ps
+```
+
+On first start the API creates the schema automatically. Seeding is only for a demo/training installation, never for live patient data:
+
+```bash
+docker compose exec api node packages/db/dist/seeds/run.js
+```
+
+Open `http://localhost:8080` (or the configured `HOST_PORT`). The web container proxies `/api/*` to the API, so the browser uses same-origin requests without a separate API hostname.
+
+Verify the running services:
+
+```bash
+docker compose ps
+docker compose exec api wget -qO- http://localhost:5000/health
+curl -I http://localhost:8080/
+```
+
+For a VPS, use the Caddy override so TLS and `/api/*` routing are handled centrally:
+
+```bash
+cd deploy
+cp env/.env.vps.example .env
+# Set DOMAIN, DB_PASSWORD, JWT_SECRET and lab identity.
+docker compose -f docker-compose.yml -f docker-compose.override.vps.yml up -d --build
+```
+
+## Backup and restore commands
+
+Run both scripts from any directory using Git Bash on Windows (they preserve container paths):
+
+```bash
+bash deploy/scripts/backup.sh
+```
+
+The script refuses to run unless the `db` and `api` services are up. It writes `db.dump`, `storage.tar.gz`, `SHA256SUMS` and `manifest.json` under `deploy/backups/<UTC timestamp>/`. The manifest records the installation identifier, application version, schema version, every migration/schema source checksum, backup time and each referenced file's SHA-256 and size.
+
+Restore is destructive and intended for an isolated installation while staff are signed out:
+
+```bash
+bash deploy/scripts/restore.sh deploy/backups/<timestamp> --yes
+```
+
+Restore verifies `SHA256SUMS` before stopping anything, recreates the database, restores stored files, increments every staff `token_version` so restored sessions cannot be reused, then starts the API and web containers. See [Pilot release evidence](#pilot-release-evidence) for the verification performed during the v1.0 gate.
+
+Updates use `bash deploy/scripts/update.sh`; it pulls `main`, rebuilds the stack and keeps the Caddy override when `INSTALLATION_MODE=vps`. Always take a backup first.
 
 ## Backups and restoration
 
@@ -56,3 +115,23 @@ Only one location accepts writes. If the target has accepted new data, returning
 ## Pilot release evidence
 
 Demonstrate local operation without internet, deployment isolation on a shared VPS, a complete restore, an update recovery exercise and a local-to-VPS cutover. Staff must validate the lab workflow and recovery expectations before live use.
+
+### Local Docker restore exercise — 2026-12-05
+
+Environment: Docker Engine 29.9.3, Compose v5.7.1, `deploy-api:latest` (305 MB), `deploy-web:latest` (103 MB) and `postgres:16-alpine`, with fresh named volumes and `HOST_PORT=8080`.
+
+Steps and results:
+
+1. Built images with `docker compose build`, started the stack with `docker compose up -d`, and confirmed `lab_postgres` healthy, the API reported successful automatic migrations, `/health` returned `ok`, and `http://localhost:8080/` returned `200`.
+2. Seeded the disposable demo installation with `docker compose exec api node packages/db/dist/seeds/run.js`.
+3. Created a synthetic patient (`MRN-202612-0001`), order (`ORD-202612-0001`), invoice (`INV-00000001`, total `600.00`) and cash payment (`250.00`), leaving `350.00` outstanding. Added `/app/storage/evidence/restore-check.txt` with SHA-256 `e7e713538e0be786027addb7dbc35e41bd9b403a441f30cfff182ddd68b8cbf7`.
+4. Ran `bash deploy/scripts/backup.sh`. It produced `deploy/backups/20261205T100657Z/` containing `db.dump` (106,483 bytes), `storage.tar.gz` (170 bytes), `SHA256SUMS` and `manifest.json`. The manifest recorded installation ID `7715758722801725474`, application version `0.1.0`, schema `v0.5`, backup time, 12 migration/schema file checksums and per-file SHA-256/size. `sha256sum -c SHA256SUMS` passed.
+5. Mutated the live installation after the backup: added a second `50.00` payment (outstanding became `300.00`), renamed the patient to `MUTATED AFTER BACKUP`, changed the stored file hash to `67f16b...`, and added `mutated.txt`.
+6. Ran `bash deploy/scripts/restore.sh deploy/backups/20261205T100657Z --yes`. It verified checksums before stopping services, recreated the database, restored storage, incremented every staff `token_version`, and restarted the API/web containers in **11.1 seconds**.
+7. Post-restore checks all passed:
+   - The pre-restore admin token returned `401`; a fresh login succeeded.
+   - Patient name, patient/order/invoice/payment counts, invoice total `600.00`, net paid `250.00`, outstanding `350.00`, numbering counters, 28 role permissions and report-version count matched the baseline.
+   - `mutated.txt` was gone and `restore-check.txt` returned to the original hash `e7e7135...`.
+   - All five staff `token_version` values increased from `1` to `2`.
+
+This proves local deployment, manifest generation, checksum validation, database/storage rollback and session invalidation. Not yet evidenced here: off-site/encrypted backup copy, a stepwise upgrade recovery, VPS isolation/cutover, disconnected operation and the staff-confirmed end-to-end workflow.

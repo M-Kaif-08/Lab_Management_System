@@ -54,9 +54,20 @@ npm run verify:v05
 
 The verification restores policy and staff state, including the pre-run confirmation state. The pilot still requires a real administrator to review and confirm the final clinical, release and payment policies in Settings.
 
+## v1.0 progress evidence
+
+Local Docker deployment and backup/restore were exercised on 2026-12-05 with `deploy/docker-compose.yml` and the scripts in `deploy/scripts/`:
+
+- Fresh stack built and started; API migrations ran automatically; `/health` and the web UI returned successfully.
+- `backup.sh` produced a database dump, storage archive, `SHA256SUMS` and a manifest with installation ID, application/schema versions, 12 migration/schema checksums, backup time and per-file SHA-256/size.
+- After the backup, a synthetic payment, patient-name change and storage-file change were added.
+- `restore.sh <backup> --yes` verified checksums, restored DB/files, matched baseline counts, balances (`600.00` invoiced, `250.00` paid, `350.00` outstanding), numbering counters and 28 role permissions, removed the mutated file, restored the original file hash, rejected the pre-restore token with `401`, and incremented every staff `token_version` from `1` to `2`. Recovery took 11.1 seconds.
+
+Still required for v1.0: off-site/encrypted backup copy, stepwise upgrade recovery, GitHub/VPS deployment isolation and cutover, disconnected-operation drill, complete staff-confirmed workflow and final policy confirmation. See [Deployment evidence](DEPLOYMENT.md#local-docker-restore-exercise--2026-12-05).
+
 ## Next action
 
-Begin [v1.0 pilot readiness](RELEASE-SPECIFICATIONS.md#v10--pilot-readiness): installation/configuration for local and VPS hosting, backup and restore on a fresh installation, upgrade/migration checks, monitoring and staff training. Confirm the [pilot lab details](REQUIREMENTS.md#details-to-settle-with-the-pilot-lab) before the supervised workflow run.
+Complete the remaining [v1.0 pilot readiness](RELEASE-SPECIFICATIONS.md#v10--pilot-readiness) items: installation/configuration for VPS hosting, upgrade and migration checks, monitoring, disconnected-operation drill and staff training. Confirm the [pilot lab details](REQUIREMENTS.md#details-to-settle-with-the-pilot-lab) before the supervised workflow run.
 
 ## Scope references
 

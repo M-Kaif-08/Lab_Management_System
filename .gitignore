@@ -29,3 +29,8 @@ Thumbs.db
 postgres_data/
 caddy_data/
 caddy_config/
+
+# Deployment backups and local build logs
+deploy/backups/
+deploy/build*.log
+deploy/build.done
