@@ -19,7 +19,7 @@ The MVP covers patient registration, test ordering, sample tracking, result entr
 | Authorized reviewer | Review, reject or approve results and authorize amendments |
 | Cashier | Record payments and issue receipts |
 
-Staff may hold multiple roles. The lab administrator is deliberately a superuser: the role receives every permission, including result review, report release and the financial grants (discount, adjustment, refund, reversal). This is an explicit pilot policy decision, so admin access alone can perform clinical approval and cashier actions; the self-review policy still prevents one person from entering and approving the same result. Use the [baseline permission matrix](RELEASE-SPECIFICATIONS.md#baseline-permissions); v0.4 adds explicit financial grants. Confirm staff qualification and lab policy before pilot use. Enforce permissions in the backend and deny unassigned operations.
+Staff may hold multiple roles. The lab administrator is deliberately a superuser: the role receives every permission, including result review, report release and the financial grants (discount, adjustment, refund, reversal). This is an explicit pilot policy decision, so admin access alone can perform clinical approval and cashier actions; the self-review policy still prevents non-admin staff from entering and approving the same result, while the lab administrator may always self-review. Use the [baseline permission matrix](RELEASE-SPECIFICATIONS.md#baseline-permissions); v0.4 adds explicit financial grants. Confirm staff qualification and lab policy before pilot use. Enforce permissions in the backend and deny unassigned operations.
 
 ## Functional requirements
 

@@ -67,7 +67,7 @@ Still required for v1.0: off-site/encrypted backup copy, stepwise upgrade recove
 
 ## Policy decisions
 
-- **2026-12-07 — Administrator is a superuser.** `lab_administrator` receives every role permission, including `result:approve` and `report:release`, and the initial admin account is seeded with all four financial grants (`discount`, `invoice_adjust`, `refund`, `payment_reverse`). Upgrades re-grant every existing permission to the role. This supersedes the earlier "administrative access alone does not grant clinical approval" rule. The self-review policy still applies, sensitive actions remain audited, and removing a permission from the administrator requires an explicit policy change. Verified with `npm run verify:v05` (43/43 checks passed) and an API `/auth/me` check returning 16 permissions.
+- **2026-12-07 — Administrator is a superuser.** `lab_administrator` receives every role permission, including `result:approve` and `report:release`, and the initial admin account is seeded with all four financial grants (`discount`, `invoice_adjust`, `refund`, `payment_reverse`). Upgrades re-grant every existing permission to the role. This supersedes the earlier "administrative access alone does not grant clinical approval" rule. The self-review policy still applies to non-admin staff; the lab administrator may always self-review, and such self-review is marked in the audit entry. Sensitive actions remain audited, and removing a permission from the administrator requires an explicit policy change. Verified with `npm run verify:v05` (43/43 checks passed) and an API `/auth/me` check returning 16 permissions.
 
 ## Next action
 

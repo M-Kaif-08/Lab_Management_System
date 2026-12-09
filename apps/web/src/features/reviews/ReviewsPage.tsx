@@ -154,7 +154,7 @@ export function ReviewsPage() {
             Clinical Review
           </h2>
           <p className="text-sm text-slate-500 mt-1">
-            Independently verify submitted results. Self-review is blocked by policy.
+            Independently verify submitted results. Self-review is blocked by policy, except for the lab administrator.
           </p>
         </div>
         <div className="flex items-center gap-2">

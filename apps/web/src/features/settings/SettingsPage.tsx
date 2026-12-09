@@ -320,7 +320,7 @@ export function SettingsPage() {
                 checked={policyForm.allowSelfReview}
                 onChange={(checked) => setPolicyForm((prev) => ({ ...prev, allowSelfReview: checked }))}
                 title="Allow self-review"
-                description="A staff member who entered or submitted results may also approve them. Disabled by default."
+                description="A staff member who entered or submitted results may also approve them. The lab administrator can always self-review; this setting controls other staff."
               />
               <PolicyToggle
                 checked={policyForm.allowPartialReports}

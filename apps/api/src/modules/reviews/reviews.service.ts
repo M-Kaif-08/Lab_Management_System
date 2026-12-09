@@ -122,9 +122,17 @@ export class ReviewsService {
     };
   }
 
-  static async decide(resultSetId: string, data: ReviewDecisionInput, reviewerId: string) {
+  static async decide(
+    resultSetId: string,
+    data: ReviewDecisionInput,
+    reviewerId: string,
+    reviewerRoles: string[] = []
+  ) {
     let createdReplacementDraftId: string | null = null;
     const policy = await PolicyService.getPolicy();
+    // The lab administrator is a superuser and may always review their own
+    // results. The self-review policy continues to apply to other staff.
+    const isLabAdministrator = reviewerRoles.includes('lab_administrator');
 
     await db.transaction(async (tx) => {
       const [rs] = await tx.select().from(resultSets).where(eq(resultSets.id, resultSetId)).limit(1);
@@ -160,7 +168,8 @@ export class ReviewsService {
         throw new HttpError(409, 'This result revision already has a review decision');
       }
 
-      if (!policy.allowSelfReview && (lockedRs.enteredBy === reviewerId || lockedRs.submittedBy === reviewerId)) {
+      const isSelfReview = lockedRs.enteredBy === reviewerId || lockedRs.submittedBy === reviewerId;
+      if (!policy.allowSelfReview && !isLabAdministrator && isSelfReview) {
         throw new HttpError(
           403,
           'Self-review is disabled: the staff member who entered or submitted results cannot approve or reject them'
@@ -286,6 +295,11 @@ export class ReviewsService {
           revision: lockedRs.revision,
           decision: data.decision,
           reason: data.reason || null,
+          selfReview: isSelfReview,
+          selfReviewException:
+            isSelfReview && !policy.allowSelfReview && isLabAdministrator
+              ? 'lab_administrator'
+              : null,
           replacementDraftId: createdReplacementDraftId
         }
       });

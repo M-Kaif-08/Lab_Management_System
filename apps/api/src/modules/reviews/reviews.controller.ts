@@ -14,7 +14,12 @@ export class ReviewsController {
   static async decide(req: Request, res: Response, next: NextFunction) {
     try {
       const reviewerId = req.user!.id;
-      const data = await ReviewsService.decide(req.params.resultSetId, req.body, reviewerId);
+      const data = await ReviewsService.decide(
+        req.params.resultSetId,
+        req.body,
+        reviewerId,
+        req.user!.roles || []
+      );
       res.json(data);
     } catch (error) {
       next(error);

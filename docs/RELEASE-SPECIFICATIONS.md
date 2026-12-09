@@ -106,7 +106,7 @@ Multiple roles combine permissions; everything else is denied. Screen hiding alo
 | Patient registration/correction and order booking | receptionist or lab_admin |
 | Pre-submission cancellation | receptionist or lab_admin, reason required |
 | Sample processing and result entry | technician |
-| Result review and report release/amendment | reviewer or lab_admin, with self-review policy enforced |
+| Result review and report release/amendment | reviewer or lab_admin; self-review policy applies to non-admin staff, while lab_admin may always self-review |
 | Released report delivery | receptionist, reviewer or lab_admin; payment policy applies to routine patient delivery |
 | Invoice issuance and ordinary payment/receipt | cashier |
 | Discount/adjustment/refund/reversal | cashier plus the corresponding user_permissions grant, or lab_admin (all grants held by default) |
@@ -114,7 +114,7 @@ Multiple roles combine permissions; everything else is denied. Screen hiding alo
 | Financial summaries and audit viewer | lab_admin; cashier sees financial summaries only |
 | Clinical record reading | Only records needed by the user's assigned workflow; never unrestricted access merely through dashboard endpoints |
 
-**Pilot policy decision (2026-12-07):** the lab administrator is a superuser. The role receives every permission and the initial admin account holds all four financial grants at install time; upgrades re-grant every existing permission. This is intentional and lets the administrator cover any workflow during the pilot. The self-review policy still prevents the person who entered or submitted a result from approving it. Removing a permission from the administrator requires an explicit policy change. Before clinical use, the lab must still assign qualified reviewers and confirm this matrix. No platform owner clinical-access bypass is included.
+**Pilot policy decision (2026-12-07):** the lab administrator is a superuser. The role receives every permission and the initial admin account holds all four financial grants at install time; upgrades re-grant every existing permission. This is intentional and lets the administrator cover any workflow during the pilot. The self-review policy still prevents non-admin staff from entering or submitting a result and then approving it; the lab administrator may always self-review, even when the policy is disabled. Removing a permission from the administrator requires an explicit policy change. Before clinical use, the lab must still assign qualified reviewers and confirm this matrix. No platform owner clinical-access bypass is included.
 
 ## Evidence and scope control
 
