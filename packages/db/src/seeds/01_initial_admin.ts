@@ -1,6 +1,6 @@
 import { db } from '../client.js';
-import { roles, permissions, rolePermissions, staffMembers, staffRoles, labProfiles } from '../schema/index.js';
-import { ROLE_DEFAULT_PERMISSIONS } from '@lab/contracts';
+import { roles, permissions, rolePermissions, staffMembers, staffRoles, staffPermissions, labProfiles } from '../schema/index.js';
+import { FinancialPermissionEnum, ROLE_DEFAULT_PERMISSIONS } from '@lab/contracts';
 import { eq } from 'drizzle-orm';
 
 export async function seedInitialAdmin() {
@@ -81,6 +81,19 @@ export async function seedInitialAdmin() {
       staffId: adminId,
       roleId: adminRoleId
     }).onConflictDoNothing();
+  }
+
+  // 3a. Grant the initial administrator every sensitive financial permission.
+  // These are per-staff grants rather than role permissions, so they are
+  // seeded explicitly to keep the administrator account fully privileged.
+  if (adminId) {
+    for (const permission of FinancialPermissionEnum.options) {
+      await db.insert(staffPermissions).values({
+        staffId: adminId,
+        permission,
+        grantedBy: adminId
+      }).onConflictDoNothing();
+    }
   }
 
   // 3b. Seed Synthetic Demo Role Accounts (for testing separation of duties & self-review rules)

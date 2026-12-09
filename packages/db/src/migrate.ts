@@ -609,6 +609,33 @@ export async function runMigrations() {
       CREATE INDEX IF NOT EXISTS idx_audit_logs_action_created ON audit_logs(action, created_at DESC);
     `);
 
+    // 11. The lab administrator is intentionally all-powerful. Grant every
+    // permission that exists, including permissions added after an upgrade.
+    await client.query(`
+      INSERT INTO role_permissions (role_id, permission_id)
+      SELECT r.id, p.id
+      FROM roles r
+      CROSS JOIN permissions p
+      WHERE r.name = 'lab_administrator'
+      ON CONFLICT DO NOTHING;
+    `);
+
+    // 12. Apply the same superuser policy to staff holding the administrator
+    // role, including installations upgraded from an earlier release. The
+    // initial seed covers fresh installs; this covers container restarts.
+    await client.query(`
+      INSERT INTO staff_permissions (staff_id, permission, granted_by)
+      SELECT sm.id, grants.permission, sm.id
+      FROM staff_members sm
+      JOIN staff_roles sr ON sr.staff_id = sm.id
+      JOIN roles r ON r.id = sr.role_id
+      CROSS JOIN (VALUES
+        ('discount'), ('invoice_adjust'), ('refund'), ('payment_reverse')
+      ) AS grants(permission)
+      WHERE r.name = 'lab_administrator'
+      ON CONFLICT DO NOTHING;
+    `);
+
     await client.query('COMMIT');
     console.log('Database tables successfully created!');
   } catch (error: any) {

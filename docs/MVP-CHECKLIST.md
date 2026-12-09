@@ -1,6 +1,6 @@
 # MVP delivery checklist
 
-**Updated:** 2026-12-03  
+**Updated:** 2026-12-07  
 **Current state:** v0.1–v0.5 implemented and v0.5 verified against a migrated database. Results, reports, billing and the v0.5 administration screens — operational dashboard, financial summaries, audit search, staff/access management and version-checked policy confirmation — are in the codebase.
 
 ## Delivery order
@@ -64,6 +64,10 @@ Local Docker deployment and backup/restore were exercised on 2026-12-05 with `de
 - `restore.sh <backup> --yes` verified checksums, restored DB/files, matched baseline counts, balances (`600.00` invoiced, `250.00` paid, `350.00` outstanding), numbering counters and 28 role permissions, removed the mutated file, restored the original file hash, rejected the pre-restore token with `401`, and incremented every staff `token_version` from `1` to `2`. Recovery took 11.1 seconds.
 
 Still required for v1.0: off-site/encrypted backup copy, stepwise upgrade recovery, GitHub/VPS deployment isolation and cutover, disconnected-operation drill, complete staff-confirmed workflow and final policy confirmation. See [Deployment evidence](DEPLOYMENT.md#local-docker-restore-exercise--2026-12-05).
+
+## Policy decisions
+
+- **2026-12-07 — Administrator is a superuser.** `lab_administrator` receives every role permission, including `result:approve` and `report:release`, and the initial admin account is seeded with all four financial grants (`discount`, `invoice_adjust`, `refund`, `payment_reverse`). Upgrades re-grant every existing permission to the role. This supersedes the earlier "administrative access alone does not grant clinical approval" rule. The self-review policy still applies, sensitive actions remain audited, and removing a permission from the administrator requires an explicit policy change. Verified with `npm run verify:v05` (43/43 checks passed) and an API `/auth/me` check returning 16 permissions.
 
 ## Next action
 

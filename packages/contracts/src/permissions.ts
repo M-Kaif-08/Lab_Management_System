@@ -30,18 +30,9 @@ export const PermissionEnum = z.enum([
 export type Permission = z.infer<typeof PermissionEnum>;
 
 export const ROLE_DEFAULT_PERMISSIONS: Record<RoleName, Permission[]> = {
-  lab_administrator: [
-    'staff:manage',
-    'lab:manage',
-    'catalog:write',
-    'catalog:read',
-    'patient:read',
-    'patient:write',
-    'order:create',
-    'order:read',
-    'billing:manage',
-    'audit:read'
-  ],
+  // The lab administrator is intentionally all-powerful: keep this in sync
+  // with PermissionEnum so newly added permissions are granted automatically.
+  lab_administrator: [...PermissionEnum.options],
   receptionist: [
     'patient:read',
     'patient:write',
