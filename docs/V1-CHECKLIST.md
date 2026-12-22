@@ -39,7 +39,9 @@ No new clinical or billing features belong in v1.0. The remaining work is operat
 - [ ] Rehearse local-to-VPS cutover with exactly one writable source at a time and record cutover time.
 
 ### 4. Restore and disconnected-operation drills
-- [ ] Restore DB and files from an off-site copy onto a fresh isolated server; verify counts, balances, numbering counters, permissions, report versions and file hashes; record recovery time.
+**Local isolated-stack rehearsal done 2026-12-22:** encrypted off-site archive restored onto a fresh isolated Compose project; counts, balances, counters, permissions, report versions, file hashes, session invalidation, API access and report download verified; recovery took 8 seconds; see [Deployment evidence](DEPLOYMENT.md#restore-from-encrypted-off-site-archive-onto-a-fresh-isolated-stack--2026-12-22).
+
+- [ ] Restore DB and files from an off-site copy onto a fresh isolated server; verify counts, balances, numbering counters, permissions, report versions and file hashes; record recovery time. **Local rehearsal passed; still open for a real separate server/VPS and the real off-site destination.**
 - [ ] Demonstrate core local workflow with internet disconnected (including queued off-site transfer and visible backup age).
 - [ ] Validate report/receipt printers and expected workload performance.
 

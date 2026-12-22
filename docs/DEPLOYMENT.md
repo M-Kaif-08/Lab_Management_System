@@ -203,3 +203,25 @@ Local tooling verification (a disposable key, local backup root and local direct
 2. Live drill against the running local Docker stack with `bash deploy/scripts/offsite-backup.sh run`: created a backup (`20261219T070854Z`), verified local checksums, encrypted it to `lab-backup-20261219T070854Z.tar.gz.gpg` and uploaded it to the off-site target; `status` reported age `0.00` hours and `0` pending; `restore` decrypted, extracted and verified `SHA256SUMS` (`db.dump: OK`, `storage.tar.gz: OK`).
 
 Still required for the lab: configure the real off-site destination, key custody/recovery copy, schedule, alerting and retention targets, then run and record a real off-site restore drill.
+
+### Restore from encrypted off-site archive onto a fresh isolated stack — 2026-12-22
+
+Local rehearsal using disposable key, backup root and off-site directory (standing in for off-site storage), the running local `lab_*` stack on port 8080 as the source, and a separate Docker Compose project `fresh-deploy` on port 8082 with its own network, PostgreSQL volume and storage volume and the same images (`deploy-api:latest`, `deploy-web:latest`, `postgres:16-alpine`).
+
+Steps and results:
+
+1. Encrypted and uploaded a fresh backup with `deploy/scripts/offsite-backup.sh run`: backup `20261222T091059Z`, archive `lab-backup-20261222T091059Z.tar.gz.gpg` (35,420 bytes). Manifest recorded installation ID `7715758722801725474`, application version `0.1.0` and schema `v0.5`.
+2. `offsite-backup.sh restore <archive> <dest>` decrypted, extracted and verified the archive (`sha256sum -c SHA256SUMS`: `db.dump: OK`, `storage.tar.gz: OK`).
+3. Started the fresh isolated stack, confirmed it was empty (login returned `401`), then ran `restore.sh <decrypted> --yes` from the fresh deployment directory. Restore verified checksums, stopped services, recreated the database, restored database and storage, incremented restored `token_version` values and restarted services in **8 seconds**.
+4. Baseline comparisons (source → restored), all identical:
+   - Counts: `3` patients, `3` orders, `2` invoices, `3` payments, `1` report version, `5` staff, `16` permissions, `34` role permissions, `4` staff permissions.
+   - Balances: `2200.00` invoiced, `1850.00` paid, `350.00` outstanding.
+   - Numbering counters: `invoice:all:2`, `order:202612:3`, `receipt:all:3`, `sample_barcode:202612:4`.
+   - Stored files: both SHA-256 hashes matched (`e6a04205...` released report PDF, `e7e71353...` restore-check file).
+5. Session and access checks on the restored stack:
+   - A source session token captured before restore returned `401`; all five staff `token_version` values moved from `2` to `3`.
+   - Fresh admin login and `/auth/me` returned `200` with `16` permissions.
+   - `GET /api/v1/patients` returned `200` with `3` patients; `GET /api/v1/reports/orders` returned `200` with `3` orders; downloading the released report file returned `200` with a SHA-256 matching `stored_files.sha256`.
+6. The disposable stack, volumes, decrypted copy and temporary credentials were removed afterwards; the source stack was not modified.
+
+Limitations: the target was a fresh isolated Compose project on the same host, the off-site destination was a local directory, and images were pre-built locally. This is not evidence for real VPS isolation/cutover or a real remote off-site destination; those remain open in the [v1.0 checklist](V1-CHECKLIST.md).
