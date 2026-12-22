@@ -1,8 +1,8 @@
 # Deployment and recovery plan
 
-**Updated:** 2026-12-05
+**Updated:** 2026-12-19
 
-**Status:** Local Docker installation and backup/restore are implemented and verified. VPS isolation and staff-confirmed workflow evidence remain open.
+**Status:** Local Docker installation, backup/restore and encrypted off-site backup tooling are implemented and verified locally. Real off-site destination/key custody, VPS isolation and staff-confirmed workflow evidence remain open.
 
 ## Hosting options
 
@@ -31,7 +31,7 @@ Server operating system, sizing, certificate approach and detailed commands rema
 
 ## Local Docker installation (pilot)
 
-Prerequisites: Docker Engine or Docker Desktop with Compose v2, plus Git Bash on Windows for the shell scripts.
+Prerequisites: Docker Engine or Docker Desktop with Compose v2, plus Git Bash on Windows for the shell scripts. For the `.env` files and variable groups, see [Configuration](CONFIGURATION.md).
 
 ```bash
 cd deploy
@@ -69,7 +69,54 @@ docker compose -f docker-compose.yml -f docker-compose.override.vps.yml up -d --
 
 ## Backup and restore commands
 
-Run both scripts from any directory using Git Bash on Windows (they preserve container paths):
+### Encrypted off-site backups
+
+`deploy/scripts/offsite-backup.sh` encrypts each local backup with GPG symmetric AES-256 using a passphrase key file held outside the repository and backup directories. Configure it in `deploy/.env` (see `deploy/env/*.example`):
+
+```bash
+# Generate the key once on an operator machine; keep a separate copy for recovery.
+openssl rand -base64 48 > /secure/path/lab-backup.key
+
+# deploy/.env
+BACKUP_ENCRYPTION_KEY_FILE=/secure/path/lab-backup.key
+OFFSITE_BACKUP_DIR=/mnt/lab-offsite-backups   # mounted USB/network/off-site directory
+# or, instead of a mounted directory:
+OFFSITE_RCLONE_REMOTE=b2:lab-backups/site1
+OFFSITE_MAX_AGE_HOURS=24
+BACKUP_MIN_FREE_MB=500
+```
+
+Commands (run from any directory using Git Bash on Windows; `gpg` is required):
+
+```bash
+# Create a local backup, encrypt it and upload it off-site
+bash deploy/scripts/offsite-backup.sh run
+
+# Encrypt and upload an existing local backup directory
+bash deploy/scripts/offsite-backup.sh upload deploy/backups/<timestamp>
+
+# Retry queued uploads after the destination becomes reachable again
+bash deploy/scripts/offsite-backup.sh flush
+
+# Check the latest off-site copy age and pending queue (non-zero exit when missing/stale/pending)
+bash deploy/scripts/offsite-backup.sh status
+
+# Decrypt, extract and verify an off-site archive before restore.sh
+bash deploy/scripts/offsite-backup.sh restore <archive>.tar.gz.gpg /tmp/restored-backup
+```
+
+Behavior:
+
+- Before encrypting, the script verifies the local backup checksums and requires at least `BACKUP_MIN_FREE_MB` free space.
+- If the off-site destination is unavailable (for example internet outage or unmounted drive), the local backup is kept, the encrypted archive stays in `deploy/backups/offsite-queue/`, the command exits non-zero, and `flush`/the next `run` uploads the queue in order.
+- Successful uploads update `deploy/backups/offsite-state.env`; `status` reports the last upload time, destination and age, and fails when the queue is non-empty or the copy is older than `OFFSITE_MAX_AGE_HOURS`.
+- Off-site copies are copied atomically and re-hashed before replacing the target file; `rclone copyto` is used when `OFFSITE_RCLONE_REMOTE` is configured.
+- Schedule `offsite-backup.sh run` (for example daily via cron/Task Scheduler) and alert on non-zero exit from it and from `status`. Agree frequency, retention and RPO/RTO with the pilot lab; retention pruning is intentionally left for that decision.
+- Keep the key file and a recovery copy separate from the backups; without it off-site archives cannot be restored.
+
+Automated checks: `bash scripts/verify-offsite-backup.sh` (20 checks covering missing key, encryption, offline queue/flush, stale status, low disk space, corrupt local backup, tampered archive and restore round-trip).
+
+Run the local backup/restore scripts from any directory using Git Bash on Windows (they preserve container paths):
 
 ```bash
 bash deploy/scripts/backup.sh
@@ -134,4 +181,13 @@ Steps and results:
    - `mutated.txt` was gone and `restore-check.txt` returned to the original hash `e7e7135...`.
    - All five staff `token_version` values increased from `1` to `2`.
 
-This proves local deployment, manifest generation, checksum validation, database/storage rollback and session invalidation. Not yet evidenced here: off-site/encrypted backup copy, a stepwise upgrade recovery, VPS isolation/cutover, disconnected operation and the staff-confirmed end-to-end workflow.
+This proves local deployment, manifest generation, checksum validation, database/storage rollback and session invalidation. Not yet evidenced here: a stepwise upgrade recovery, VPS isolation/cutover, disconnected operation and the staff-confirmed end-to-end workflow.
+
+### Off-site encrypted backup exercise — 2026-12-19
+
+Local tooling verification (a disposable key, local backup root and local directory standing in for off-site storage):
+
+1. `bash scripts/verify-offsite-backup.sh` passed **20/20 checks**: missing key rejected, unreachable destination queues an encrypted archive and keeps the local backup, ciphertext contains no plaintext sentinel, `status` fails while pending/stale, `flush` uploads queued archives, restore round-trip matches original file bytes, tampered archive is rejected without partial files, low disk space and corrupt local backups are rejected before queuing.
+2. Live drill against the running local Docker stack with `bash deploy/scripts/offsite-backup.sh run`: created a backup (`20261219T070854Z`), verified local checksums, encrypted it to `lab-backup-20261219T070854Z.tar.gz.gpg` and uploaded it to the off-site target; `status` reported age `0.00` hours and `0` pending; `restore` decrypted, extracted and verified `SHA256SUMS` (`db.dump: OK`, `storage.tar.gz: OK`).
+
+Still required for the lab: configure the real off-site destination, key custody/recovery copy, schedule, alerting and retention targets, then run and record a real off-site restore drill.
