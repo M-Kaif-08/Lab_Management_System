@@ -7,6 +7,7 @@ dist/
 build/
 .turbo/
 *.tsbuildinfo
+AGENTS.md
 
 # Environment variables
 .env
@@ -30,7 +31,8 @@ postgres_data/
 caddy_data/
 caddy_config/
 
-# Deployment backups and local build logs
+# Deployment backups, local secrets and build logs
 deploy/backups/
+deploy/secrets/
 deploy/build*.log
 deploy/build.done
