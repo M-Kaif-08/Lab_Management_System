@@ -71,7 +71,7 @@ Still required for v1.0: off-site/encrypted backup copy, stepwise upgrade recove
 
 ## Next action
 
-Complete the remaining [v1.0 pilot readiness](RELEASE-SPECIFICATIONS.md#v10--pilot-readiness) items: installation/configuration for VPS hosting, upgrade and migration checks, monitoring, disconnected-operation drill and staff training. Confirm the [pilot lab details](REQUIREMENTS.md#details-to-settle-with-the-pilot-lab) before the supervised workflow run.
+Complete the remaining [v1.0 pilot readiness](RELEASE-SPECIFICATIONS.md#v10--pilot-readiness) items: installation/configuration for VPS hosting, upgrade and migration checks, monitoring, disconnected-operation drill and staff training. Confirm the [pilot lab details](REQUIREMENTS.md#details-to-settle-with-the-pilot-lab) before the supervised workflow run. Track the open items in the [v1.0 checklist](V1-CHECKLIST.md).
 
 ## Scope references
 

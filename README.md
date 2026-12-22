@@ -17,6 +17,7 @@ Read these in order:
 | [Database schema](docs/DATABASE-SCHEMA.md) | Cumulative v0.1–v1.0 schema with per-version tables, constraints and indexes |
 | [Foundation specification](docs/V0.1-SPECIFICATION.md) | First implementation milestone and acceptance checks |
 | [Deployment plan](docs/DEPLOYMENT.md) | Local/VPS hosting, backups, updates and migration |
+| [Configuration](docs/CONFIGURATION.md) | Which `.env` file to edit, variable groups and secret handling |
 | [MVP checklist](docs/MVP-CHECKLIST.md) | Progress against the version roadmap |
 
 Requirements define product scope; the roadmap defines release order; release specifications define behavior and acceptance; the database overview links the detailed schema for each version. The MVP checklist tracks verified delivery. All designs are planned: no written specification means a feature already works.
