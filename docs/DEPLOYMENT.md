@@ -225,3 +225,27 @@ Steps and results:
 6. The disposable stack, volumes, decrypted copy and temporary credentials were removed afterwards; the source stack was not modified.
 
 Limitations: the target was a fresh isolated Compose project on the same host, the off-site destination was a local directory, and images were pre-built locally. This is not evidence for real VPS isolation/cutover or a real remote off-site destination; those remain open in the [v1.0 checklist](V1-CHECKLIST.md).
+
+### Disconnected-operation drill — 2026-12-22
+
+Local simulation on a disposable Docker Compose project `offline-drill` (port 8083, separate volumes and network) using the same images (`deploy-api:latest`, `deploy-web:latest`, `postgres:16-alpine`). The database, API and web containers were attached only to an internal Docker network with no external route; a thin reverse-proxy container exposed the UI to the test host on port 8083. Host internet remained up and the proxy control container could reach `https://example.com` (`200`), while the application network could not.
+
+Steps and results:
+
+1. Seeded a fresh disposable installation (`admin`, `reception`, `tech`, `reviewer`, `cashier` accounts and demo catalog).
+2. Network isolation confirmed: `fetch('https://example.com')` from the API container failed with `TimeoutError`, and `wget` from the web container failed (`API_INTERNET_BLOCKED`, `WEB_INTERNET_BLOCKED`); the control request from the proxy container returned `200` (`EDGE_CONTROL_INTERNET_REACHED`).
+3. Core local workflow ran through the locally exposed edge while the application network had no internet access — **20/20 checks passed**:
+   - UI served locally (`200`); all five role accounts signed in.
+   - Receptionist registered patient `MRN-202612-0001` and booked order `ORD-202612-0001` for `CBC`, creating pending sample `SMP-1-202612-0001`.
+   - Technician collected, received and processed the sample, entered all 3 CBC parameters as a draft, and submitted for review.
+   - Reviewer approved the result set and released report v1; the released PDF downloaded locally (`4,332` bytes, starts with `%PDF`).
+   - Cashier issued invoice `INV-00000001` (`1200.00`), recorded cash payment `1200.00` with receipt `RCT-00000001`; the invoice settled (`outstanding=0.00`, `netPaid=1200.00`, `paymentState=paid`); the receipt PDF downloaded locally (`3,998` bytes, starts with `%PDF`).
+   - Admin dashboard returned `200`.
+4. Online phase: `offsite-backup.sh run` created backup `20261222T094757Z` and uploaded `lab-backup-20261222T094757Z.tar.gz.gpg`; `status` exited `0` with age `0.00` hours and `0` pending.
+5. Outage phase: the off-site directory was detached (simulating an unmounted network/USB share or unreachable destination). `offsite-backup.sh run` created local backup `20261222T094811Z`, kept it, failed the upload (exit `1`), and queued the encrypted archive `lab-backup-20261222T094811Z.tar.gz.gpg` (`29,302` bytes; first bytes `8c 0d 04 09 03` OpenPGP, not plaintext). Both local backups passed `sha256sum -c SHA256SUMS`.
+6. Local workflow continued during the outage: a second full workflow run passed **20/20 checks** (patient `MRN-202612-0002`, order `ORD-202612-0002`, invoice `INV-00000002`, receipt `RCT-00000002`).
+7. `offsite-backup.sh status` while disconnected exited `1` and visibly reported: latest off-site backup timestamp `2026-12-22T09:48:07Z`, pending uploads `1`, and `Off-site backup age: 0.00 hours (limit 24 hours)`.
+8. After reattaching the off-site directory, `offsite-backup.sh flush` uploaded the queued archive; the queue became empty, both archives were off-site, and `status` exited `0` with `0` pending and age reported. `offsite-backup.sh restore` decrypted and verified the flushed archive (`db.dump: OK`, `storage.tar.gz: OK`).
+9. The disposable stack, volumes, key, backups and decrypted copy were removed afterwards; the running `lab_*` stack was not modified.
+
+Limitations: this is a network-level simulation of WAN loss on the same host (host internet and the thin edge proxy remained connected); it does not cover physical power/network hardware loss, printer availability or workload performance, which remain open in the [v1.0 checklist](V1-CHECKLIST.md).
