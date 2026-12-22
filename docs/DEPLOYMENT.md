@@ -183,6 +183,18 @@ Steps and results:
 
 This proves local deployment, manifest generation, checksum validation, database/storage rollback and session invalidation. Not yet evidenced here: a stepwise upgrade recovery, VPS isolation/cutover, disconnected operation and the staff-confirmed end-to-end workflow.
 
+### Migration and upgrade exercise — 2026-12-22
+
+Automated check: `npm run verify:migrations` (`scripts/verify-migrations.mjs`) against disposable local PostgreSQL 19 databases created and dropped by the script. **95/95 checks passed**:
+
+- Fresh install of the current migration on an empty database, followed by seeding (default admin created, administrator role covers all seeded permissions, all four financial grants present, policy row stays a singleton, demo catalog created) and an idempotent migration re-run.
+- Stepwise upgrade from the actual historical migration code at v0.1 (`86a132f`), v0.2 (`e56c2bd`), v0.3 (`cae7a00`), v0.4 (`7fdeac4`) and v0.5 (`82e5e5b`) with synthetic historical patient, catalog, order, sample, approved result, released report/file, invoice, payment and receipt rows. Each upgrade preserved all historical rows and snapshots, produced 37 tables, 30 required columns, 22 named indexes and 35 expected foreign keys, created the default unconfirmed policy row, granted the administrator every permission and all four financial grants, and stayed unchanged when the migration was re-run.
+- Catalog, patient and lab edits did not alter approved result values, report content snapshots, invoice snapshots or stored-file hashes.
+- Database constraints rejected duplicate usernames, released report versions without a file, result values with two value types, invoice total mismatches and two in-progress result sets for one order item.
+- Interrupted upgrade rehearsal on a v0.4 database: a conflicting `lab_settings` table made the migration fail mid-transaction; every earlier DDL change (including `staff_members.token_version`) and all historical data rolled back intact. After removing the conflict, the migration succeeded and all historical data remained intact.
+
+Operational recovery note: the migration runs in a single transaction, so a failed upgrade leaves the previous schema and data unchanged; fix the reported cause, restore from a verified backup if needed, then rerun the migration. Never assume reverting the application image reverses schema changes. Runtime credential restrictions described in the v0.1 design are not part of the current implementation; schema verification tracks the implemented table names (`staff_members`, `audit_logs`) rather than the early planning names in `docs/database/V0.1.md`.
+
 ### Off-site encrypted backup exercise — 2026-12-19
 
 Local tooling verification (a disposable key, local backup root and local directory standing in for off-site storage):

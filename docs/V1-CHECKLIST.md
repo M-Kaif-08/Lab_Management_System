@@ -1,6 +1,6 @@
 # v1.0 pilot readiness — simple checklist
 
-**Updated:** 2026-12-19
+**Updated:** 2026-12-22
 **Status:** v0.1–v0.5 are implemented and verified. v1.0 is the remaining readiness work before supervised lab use.
 **Scope reference:** [Release specifications](RELEASE-SPECIFICATIONS.md#v10--supervised-pilot), [Deployment plan](DEPLOYMENT.md), [database gate](database/V0.5-V1.0.md#v10-database-and-operational-gate).
 
@@ -26,10 +26,12 @@ No new clinical or billing features belong in v1.0. The remaining work is operat
 - [ ] Run a live off-site backup with the lab's real destination, key custody and schedule; record evidence in `DEPLOYMENT.md`.
 
 ### 2. Upgrade and migration checks
-- [ ] Fresh install of all migrations on an empty database.
-- [ ] Stepwise upgrade from each earlier version using synthetic historical data.
-- [ ] Confirm catalog/patient/lab edits leave approved results, issued invoices and released report files intact.
-- [ ] Rehearse an interrupted upgrade and document the tested recovery path (image rollback does not undo schema changes).
+**Implemented and verified locally 2026-12-22:** `npm run verify:migrations` (95/95 checks) using disposable local databases; see [Deployment evidence](DEPLOYMENT.md#migration-and-upgrade-exercise--2026-12-22).
+
+- [x] Fresh install of all migrations on an empty database (with and without seed data).
+- [x] Stepwise upgrade from each earlier version using synthetic historical data (v0.1, v0.2, v0.3, v0.4, v0.5 → current; migration re-run is idempotent).
+- [x] Confirm catalog/patient/lab edits leave approved results, issued invoices and released report files intact.
+- [x] Rehearse an interrupted upgrade and document the tested recovery path (failed migration rolls back all DDL and data; rerun succeeds after removing the conflict). Record the operational recovery procedure in [Deployment](DEPLOYMENT.md#updates) before live upgrades; image rollback does not undo schema changes.
 
 ### 3. VPS deployment and migration
 - [ ] Verify two independent installations on one shared VPS stay isolated (compose project, network, volumes, credentials, backups).

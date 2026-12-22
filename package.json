@@ -14,7 +14,8 @@
     "db:setup": "npm run db:seed --workspace=@lab/db",
     "db:migrate": "npm run db:migrate --workspace=@lab/db",
     "db:seed": "npm run db:seed --workspace=@lab/db",
-    "verify:v05": "node scripts/verify-v05.mjs"
+    "verify:v05": "node scripts/verify-v05.mjs",
+    "verify:migrations": "node scripts/verify-migrations.mjs"
   },
   "devDependencies": {
     "typescript": "^5.4.5"
