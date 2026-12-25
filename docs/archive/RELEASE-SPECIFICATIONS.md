@@ -3,7 +3,7 @@
 **Updated:** 2026-11-07  
 **Status:** Planned behavior and acceptance; no release is implemented.
 
-Use the [roadmap](VERSION-ROADMAP.md) for sequence and [database overview](DATABASE-SCHEMA.md) for exact data contracts. This document owns functional boundaries for each release. API groups below identify responsibilities; implementation must define validated request/response contracts before adding routes.
+Use the [roadmap](VERSION-ROADMAP.md) for sequence and [database overview](../DATABASE-SCHEMA.md) for exact data contracts. This document owns functional boundaries for each release. API groups below identify responsibilities; implementation must define validated request/response contracts before adding routes.
 
 ## v0.1 — Foundation
 
@@ -90,7 +90,7 @@ Behavior:
 
 **Requirements:** R12 and integrated verification of R01–R11.  
 **Schema:** [v1.0 gate](database/V0.5-V1.0.md#v10-database-and-operational-gate).  
-**Operations:** [Deployment plan](DEPLOYMENT.md).
+**Operations:** [Deployment plan](../DEPLOYMENT.md).
 
 Deliver installation/update/recovery commands, safe configuration examples, staff instructions and recorded evidence. Do not add clinical features to this milestone without rescoping.
 
@@ -120,4 +120,4 @@ Multiple roles combine permissions; everything else is denied. Screen hiding alo
 
 For each release record migration versions, commands/tests run, expected and actual results, demonstration data, unresolved defects and upgrade/recovery notes. A documentation check is not a database or clinical acceptance test.
 
-Client-specific reference values, report templates, workload and retention periods remain the open decisions listed in [Requirements](REQUIREMENTS.md#details-to-settle-with-the-pilot-lab). Engineering schema coverage is defined across all releases; later clinical policies do not justify silently adding shared-platform scope.
+Client-specific reference values, report templates, workload and retention periods remain the open decisions listed in [Requirements](../REQUIREMENTS.md#details-to-settle-with-the-pilot-lab). Engineering schema coverage is defined across all releases; later clinical policies do not justify silently adding shared-platform scope.

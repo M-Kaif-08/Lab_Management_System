@@ -1,52 +1,55 @@
 # Application architecture
 
-**Updated:** 2026-11-07  
-**Status:** Planned design.
+**Updated:** 2026-12-25
+**Status:** Implemented for v0.1–v0.5.
 
 ## Deployment model
 
-Maintain one codebase and one versioned application release. Run an independent installation for each customer, either on a local lab server or a VPS. An installation has one configured PostgreSQL database, its own credentials, persistent files and lab settings.
+Maintain one codebase and one versioned application release. Each customer gets an independent installation: either a local lab server or a VPS.
 
-Multiple clients may share a VPS with separate Docker Compose projects, databases, volumes and private networks. A reverse proxy routes each approved hostname to the matching application. Each backend connects only to its configured database; browser input never selects a database.
+An installation has one PostgreSQL database, its own credentials, persistent files, storage and lab settings.
 
-## Planned stack and structure
+Multiple clients may share a VPS with separate Docker Compose projects, databases, volumes and private networks. A reverse proxy routes each approved hostname to the matching installation. Each backend connects only to its own database; browser input never selects a database.
+
+## Stack and source layout
 
 | Component | Choice and responsibility |
 | --- | --- |
-| Web | React with TypeScript; browser interface and local bundled assets |
-| API | Node.js and Express with TypeScript; authentication, authorization and business rules |
+| Web | React + TypeScript (Vite); browser UI and bundled local assets |
+| API | Node.js + Express + TypeScript; authentication, authorization and business rules |
 | Database | PostgreSQL; durable records, constraints and transactions |
-| Proxy | Nginx; HTTPS and same-origin frontend/API routing |
+| Proxy | Nginx / Caddy; HTTPS and same-origin frontend/API routing |
 | Packaging | Docker and Compose; repeatable installation services |
 
-Planned source layout:
+Source directories:
 
-- `apps/web`: frontend.
-- `apps/api`: API and application services.
-- `packages/db`: migrations, restricted connection configuration and synthetic seeds.
-- `packages/contracts`: validated request/response definitions.
-- `deploy`: Compose/proxy configuration and operational scripts.
-
-These directories do not exist yet. Add background processing only where a concrete module needs it.
+- `apps/web` — frontend.
+- `apps/api` — API and application services.
+- `packages/db` — migrations, database access and synthetic seeds.
+- `packages/contracts` — validated request/response schemas and shared types.
+- `deploy` — Compose files, proxy configuration, backup/restore/update scripts.
+- `docs` — current documentation; `docs/archive` keeps older design notes.
 
 ## Request and storage boundaries
 
-The browser connects through the proxy. The proxy serves the frontend and forwards `/api` to Express. The API authenticates the staff member, checks permission, validates input and uses its installation database. Report/file access also passes authorization checks.
+The browser connects through the proxy. The proxy serves the frontend and forwards `/api` to Express. The API authenticates the staff member, checks permission, validates input and uses its installation database. File and report downloads also pass authorization checks.
 
-Keep one bounded database pool per API instance. Runtime credentials cannot create databases, migrate schemas or alter audit history. Use separate maintenance credentials for migrations and recovery. Do not publish PostgreSQL to the public internet.
+Keep one bounded database pool per API instance. Runtime credentials cannot create databases, migrate schemas or alter audit history. Migrations and recovery use separate maintenance access. Do not publish PostgreSQL to the public internet.
 
 Persist database data and uploaded/generated files outside disposable containers. Version schemas, report artifacts and application releases. Keep clinical and financial history intact when settings change.
 
 ## Local and online behavior
 
-Core local operations use the lab's network and continue during internet loss while local power, server and networking work. Local setup and account recovery must not require email delivery. Optional external services can fail without blocking unrelated local work.
+Core local operations use the lab network and continue during internet loss while local power, server and networking work. Local setup and account recovery do not need email delivery. Optional external services may fail without blocking unrelated local work.
 
-VPS use requires an internet connection. Backup mobile internet addresses connection loss; it does not address a VPS outage. Shared VPS installations share host availability and resource capacity.
+VPS use needs an internet connection. Backup mobile internet covers connection loss, not a VPS outage. VPS installations on one host share its availability and resources.
 
-Use one authoritative writable installation per customer. Backups support recovery. Moving between locations uses a controlled cutover, described in the [deployment plan](DEPLOYMENT.md).
+Use one writable installation per customer. Backups support recovery. Moving between locations uses a controlled cutover; see [Deployment](DEPLOYMENT.md#moving-between-local-and-vps-hosting).
 
-## Configuration
+## Configuration and upgrades
 
-Configure public origin, database credentials, file paths, timezone, currency, session settings and backup destinations per installation. Keep secrets out of images, client bundles and Git. Validate required configuration at startup; fail with safe diagnostics when invalid.
+Configure public origin, database credentials, file paths, timezone, currency, session settings and backup destinations per installation. Keep secrets out of images, client bundles and Git. Validate configuration at startup and fail with safe diagnostics when invalid.
 
-All clients receive the same code and database migration sequence. Handle branding and permitted workflow differences through settings. Apply updates separately to each installation and record its installed version. The [database overview](DATABASE-SCHEMA.md) defines the cumulative v0.1–v1.0 model, and [release specifications](RELEASE-SPECIFICATIONS.md) define module behavior and permissions.
+All clients receive the same code and database migration sequence. Branding and permitted workflow differences come from settings. Apply updates separately to each installation and record its installed version.
+
+The [database overview](DATABASE-SCHEMA.md) covers the current schema; the [v1.0 checklist](V1-CHECKLIST.md) tracks progress.

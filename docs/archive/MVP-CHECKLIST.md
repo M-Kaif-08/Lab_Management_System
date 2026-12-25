@@ -63,7 +63,7 @@ Local Docker deployment and backup/restore were exercised on 2026-12-05 with `de
 - After the backup, a synthetic payment, patient-name change and storage-file change were added.
 - `restore.sh <backup> --yes` verified checksums, restored DB/files, matched baseline counts, balances (`600.00` invoiced, `250.00` paid, `350.00` outstanding), numbering counters and 28 role permissions, removed the mutated file, restored the original file hash, rejected the pre-restore token with `401`, and incremented every staff `token_version` from `1` to `2`. Recovery took 11.1 seconds.
 
-Still required for v1.0: real off-site destination with key custody/schedule, GitHub/VPS deployment isolation and cutover, real fresh-server off-site restore (local isolated-stack rehearsal passed 2026-12-22), printer/workload validation, complete staff-confirmed workflow and final policy confirmation. Encrypted off-site backup tooling (20/20 checks), migration/upgrade checks including interrupted-upgrade rollback (95/95 checks), the local fresh-stack restore drill and the local disconnected-operation drill (20/20 workflow checks with queued off-site backup) are verified locally; see [Deployment evidence](DEPLOYMENT.md#pilot-release-evidence) and the [v1.0 checklist](V1-CHECKLIST.md).
+Still required for v1.0: real off-site destination with key custody/schedule, GitHub/VPS deployment isolation and cutover, real fresh-server off-site restore (local isolated-stack rehearsal passed 2026-12-22), printer/workload validation, complete staff-confirmed workflow and final policy confirmation. Encrypted off-site backup tooling (20/20 checks), migration/upgrade checks including interrupted-upgrade rollback (95/95 checks), the local fresh-stack restore drill and the local disconnected-operation drill (20/20 workflow checks with queued off-site backup) are verified locally; see [Deployment evidence](../DEPLOYMENT.md#pilot-release-evidence) and the [v1.0 checklist](../V1-CHECKLIST.md).
 
 ## Policy decisions
 
@@ -71,11 +71,11 @@ Still required for v1.0: real off-site destination with key custody/schedule, Gi
 
 ## Next action
 
-Complete the remaining [v1.0 pilot readiness](RELEASE-SPECIFICATIONS.md#v10--pilot-readiness) items: installation/configuration for VPS hosting, upgrade and migration checks, monitoring, disconnected-operation drill and staff training. Confirm the [pilot lab details](REQUIREMENTS.md#details-to-settle-with-the-pilot-lab) before the supervised workflow run. Track the open items in the [v1.0 checklist](V1-CHECKLIST.md).
+Complete the remaining [v1.0 pilot readiness](RELEASE-SPECIFICATIONS.md#v10--pilot-readiness) items: installation/configuration for VPS hosting, upgrade and migration checks, monitoring, disconnected-operation drill and staff training. Confirm the [pilot lab details](../REQUIREMENTS.md#details-to-settle-with-the-pilot-lab) before the supervised workflow run. Track the open items in the [v1.0 checklist](../V1-CHECKLIST.md).
 
 ## Scope references
 
-- [Requirements](REQUIREMENTS.md): workflows, roles and exclusions.
-- [Architecture](ARCHITECTURE.md): application structure and configuration.
-- [Database design](DATABASE-SCHEMA.md): records and integrity.
-- [Deployment](DEPLOYMENT.md): local/VPS operation, updates and recovery.
+- [Requirements](../REQUIREMENTS.md): workflows, roles and exclusions.
+- [Architecture](../ARCHITECTURE.md): application structure and configuration.
+- [Database design](../DATABASE-SCHEMA.md): records and integrity.
+- [Deployment](../DEPLOYMENT.md): local/VPS operation, updates and recovery.

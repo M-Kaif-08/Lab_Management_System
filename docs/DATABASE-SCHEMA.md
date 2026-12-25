@@ -1,22 +1,22 @@
-# Database schema — v0.1 through v1.0
+# Database schema — current (v0.1–v0.5)
 
-**Updated:** 2026-11-07  
-**Status:** v0.1–v0.5 schema implemented in versioned, idempotent migrations. Database acceptance tests and the v1.0 restore/upgrade evidence remain outstanding.
+**Updated:** 2026-12-25
+**Status:** v0.1–v0.5 implemented in versioned, idempotent migrations. v1.0 adds no business tables; it validates upgrades and recovery (see [v1.0 checklist](V1-CHECKLIST.md)).
 
-One customer installation has one PostgreSQL database. Each release adds to the prior schema; local and VPS installations use the same structure. This index is the starting point. Per-version files define columns, constraints, indexes, transactions and verification requirements.
+One installation has one PostgreSQL database. Each version adds to the earlier schema; local and VPS installations use the same structure. Older detailed design files are kept in [`docs/archive/database/`](archive/database/).
 
-## Schema by version
+## Tables by version
 
-| Version | Tables added / changed | Detailed design |
-| --- | --- | --- |
-| v0.1 | lab_settings, users, user_roles, sessions, account_tokens, audit_events, schema_migrations | [Foundation schema](database/V0.1.md) |
-| v0.2 | number_counters, patients, patient_changes, specimen_types, tests, test_parameters, parameter_choices, reference_ranges, panels, panel_items, orders, order_items, order_parameters, samples, sample_items, sample_events | [Patients, orders and samples](database/V0.2.md) |
-| v0.3 | stored_files, result_sets, result_values, result_samples, review_events, reports, report_versions, report_results; lab_settings logo reference migration | [Results and reports](database/V0.3.md) |
-| v0.4 | user_permissions, invoices, invoice_items, invoice_adjustments, payments, payment_returns, receipts, idempotency_records | [Billing and payments](database/V0.4.md) |
-| v0.5 | Explicit lab policy columns and reporting queries/views; reuse staff/settings/audit tables | [Administration](database/V0.5-V1.0.md#v05-schema-changes) |
-| v1.0 | Cumulative schema verification, upgrades, backups, restore and measured index changes | [Operational gate](database/V0.5-V1.0.md#v10-database-and-operational-gate) |
+| Version | Tables added |
+| --- | --- |
+| v0.1 Foundation | `lab_settings`, `users`, `user_roles`, `sessions`, `account_tokens`, `audit_events`, `schema_migrations` |
+| v0.2 Patients, orders, samples | `number_counters`, `patients`, `patient_changes`, `specimen_types`, `tests`, `test_parameters`, `parameter_choices`, `reference_ranges`, `panels`, `panel_items`, `orders`, `order_items`, `order_parameters`, `samples`, `sample_items`, `sample_events` |
+| v0.3 Results and reports | `stored_files`, `result_sets`, `result_values`, `result_samples`, `review_events`, `reports`, `report_versions`, `report_results`; `lab_settings` logo file reference |
+| v0.4 Billing | `user_permissions`, `invoices`, `invoice_items`, `invoice_adjustments`, `payments`, `payment_returns`, `receipts`, `idempotency_records` |
+| v0.5 Administration | No new domain tables. Adds policy columns to the single-row `lab_settings`, session invalidation and audit outcome fields; reporting uses queries/views, not copied summary tables. |
+| v1.0 Pilot readiness | No new business tables. Only evidence-driven indexes or fixes through versioned migrations if needed. |
 
-v0.4 defines the clinical and financial tables. v0.5 adds the single-row `lab_settings` policy table plus session-version and audit-outcome columns; v1.0 does not add tables merely to match a release number. SQL views and indexes are distinct from domain tables.
+Actual names in code: staff table `staff_members`, audit table `audit_logs`, permission table `staff_permissions`. Older design notes may use different working names.
 
 ## Main relationships
 
@@ -46,50 +46,80 @@ erDiagram
     payments ||--o{ payment_returns : returns
 ```
 
-This is a workflow relationship map. Detailed FK/uniqueness rules are in the version files; minimum child counts such as an order's required items are enforced transactionally.
+## Conventions
 
-## Schema notation
+- All tables use `id uuid` primary key (except `number_counters` with composite key `(kind, period)`).
+- All FKs use restrictive delete/update. Required text is trimmed and non-empty; optional text is NULL or trimmed non-empty.
+- **Mutable (M)** rows have `created_at`, `updated_at` and `row_version`; updates must match the expected `row_version` and triggers bump it. Identity/creation fields cannot change.
+- **Immutable/event (I)** rows have `created_at` only and are append-only at runtime.
+- Timestamps are stored in UTC (`timestamptz`), displayed in the lab timezone. Money uses `numeric(14,2)`; clinical numeric values use `numeric(24,8)`. Amounts cross JSON boundaries as decimal strings.
+- JSON columns must be objects/arrays (DB CHECK); the API validates their exact fields before writing.
+- Secrets never go into clinical snapshots; raw tokens/passwords are stored only as hashes.
 
-The v0.1 file lists every column directly. Later tables use these base definitions to avoid repetition:
+## Key rules to preserve
 
-| Base | Included columns and behavior |
-| --- | --- |
-| M — mutable | id uuid PK; created_at timestamptz DEFAULT CURRENT_TIMESTAMP; updated_at timestamptz DEFAULT CURRENT_TIMESTAMP; row_version bigint DEFAULT 1 CHECK > 0 |
-| I — immutable/event | id uuid PK; created_at timestamptz DEFAULT CURRENT_TIMESTAMP |
-| None | All columns and primary keys are stated explicitly |
+### Access and audit (v0.1)
+- Bootstrap runs once in a transaction: settings row, first active administrator with password hash, admin role and audit. No public bootstrap endpoint or default password.
+- Account states: invited → active (after password setup) and disabled. Disabled users cannot log in or use setup/reset links.
+- Roles combine permissions; multi-role is allowed. The last active administrator cannot be removed or disabled.
+- Password, role, status and financial-grant changes increment the auth version and revoke sessions/tokens immediately.
+- Audit events are append-only for runtime and never store passwords, raw tokens or unnecessary medical content.
 
-Required unless marked **?** or nullable. UUIDs are generated by trusted application code, no database default required. Unspecified defaults do not exist. Mutable updates use expected row_version; triggers increment it and set updated_at. Primary keys and created_at cannot change.
+### Patients, catalog, orders, samples (v0.2)
+- Order booking locks catalog rows and snapshots test definitions, parameter types/units/choices/ranges and prices in one transaction. Later catalog edits never change old orders.
+- Panels expand into individual test items. One test may appear twice as separate items. Panel price is the sum of member prices.
+- Patient identity is frozen in `patient_snapshot` at booking. Correction before result submission is audited; corrections after submission use the report amendment workflow.
+- Samples move `pending → collected → received → processing → completed`. Collected/received/processing may be `rejected` with a reason. Recollection creates a new pending sample with `replaces_sample_id`; old history is kept.
+- Order/item cancellation is allowed only before result submission, with a reason; all history remains.
 
-Every arrow denotes a foreign key with ON DELETE RESTRICT / ON UPDATE RESTRICT. Explicit UNIQUE constraints create indexes. Required text is trimmed/nonempty; optional text is NULL or trimmed/nonempty. Unless a version file says otherwise, names/display text/unit labels are limited to 200 characters, codes to 40, reasons/descriptions to 1000 and statuses to their enumerated values. JSON object/array types require database CHECKs; their exact field contracts are validated by the server before writing. Never put secrets in clinical snapshots.
+### Results, review, reports (v0.3)
+- Each ordered test has versioned result sets: `draft → submitted → rejected/approved`. Only one draft/submitted revision per item at a time.
+- Submitted and approved content is frozen. Rejection needs a reason and creates a new draft revision copied from the rejected one. Corrections create a new revision linked to the previous one.
+- Exactly one value type is set per result (numeric, text or choice), matching the ordered parameter. Required parameters must be filled; numeric precision must match the ordered parameter.
+- The applied reference range is chosen from the snapshot using patient age/sex at collection time in lab timezone, stored with the value and frozen on submit. No matching range → `not_applicable`, never an invented range.
+- Review decision writes result state, review event and audit together. Self-review is checked per policy; non-admin staff cannot approve their own entered result.
+- One report per order with versioned `report_versions`. A report version is not released until: content frozen, PDF rendered privately, checksum verified, and result sets/policy rechecked under locks.
+- A released version has exactly one ready file of purpose `report`; building/failed versions are never shown as final. Released bytes are never changed. New releases create a new version and link the previous one; amendments need a correction reason.
+- Partial release is allowed only when the policy allows and clearly marks unfinished tests.
+- Earlier released reports stay downloadable after later amendments.
 
-Base I denotes immutable content, except explicitly managed catalog composition and permission membership rows: panel_items and user_permissions may be replaced/deleted through audited authorized transactions. All other I tables are append-only for ordinary runtime. M permits only documented edits; approved/submitted results, issued invoice content and released artifacts remain frozen despite their mutable state metadata.
+### Billing and payments (v0.4)
+- One invoice per order, issued from frozen order-item prices. Issued lines and base totals are immutable; later changes use debit/credit adjustments.
+- Balances are derived, never stored as editable totals:
+  - `adjusted_total = total + SUM(debit adjustments) − SUM(credit adjustments)`
+  - `net_paid = SUM(payments) − SUM(payment_returns)`
+  - `outstanding = max(adjusted_total − net_paid, 0)`
+  - `refund_due = max(net_paid − adjusted_total, 0)`
+- Payment must not exceed outstanding; refund must not exceed refund_due and the original payment's unreturned amount. A reversal corrects a wrongly recorded payment, is bounded by its unreturned amount and may reopen outstanding debt.
+- One receipt per payment or return, created in the same transaction with a frozen content snapshot. Receipt PDF generation failure never duplicates or undoes the recorded payment.
+- Every financial mutation locks the invoice before reading balances. Idempotency keys are required for issue, payment, adjustment, refund and reversal; retries replay safely instead of duplicating.
+- Financial grants (`discount`, `invoice_adjust`, `refund`, `payment_reverse`) are explicit per-user permissions. Only the lab administrator can grant/revoke them, with audit and session revocation.
 
-Store timestamps in UTC, interpret business dates through lab timezone and use date for birth dates. Money uses finite numeric(14,2); clinical numeric values use finite numeric(24,8), with application validation before database rounding. Amounts cross JSON boundaries as decimal strings. Database IDs and readable business numbers serve different purposes.
+### Administration (v0.5)
+- `lab_settings` holds explicit policy flags: `allow_self_review` (default false), `allow_partial_reports` (default true), `require_full_payment_for_delivery` (default false), plus `policies_confirmed_at/by`. Policy updates require expected row version, a reason and audit; changes clear confirmation.
+- Dashboard and financial summaries use queries/views over source records (local-day half-open ranges in lab timezone). No separately editable summary balances.
+- Access respects permissions in every view and export.
 
-## Integrity boundaries
+## Integrity checks and verification
 
-- **Database constraints/triggers:** row types, CHECKs, FK ownership, uniqueness, immutable content and deferred aggregate/state checks explicitly specified per module.
-- **Transaction services:** cross-row invariants, workflow transitions, matching specimen/parameter context, authorization, snapshot construction, locked numbering and money calculations.
-- **Clinical confirmation:** reference values, range selection assumptions, reviewer eligibility and release policies must be validated by the pilot lab.
+Critical invariants are enforced at three levels:
+- **Database:** types, CHECKs, FKs, uniqueness, immutable-content triggers and state/aggregate checks.
+- **Transaction services:** cross-row rules, workflow transitions, matching samples/parameters, authorization recheck under locks, numbering and money calculations.
 - **Deployment:** isolated credentials/storage, migrations, encrypted backups, file integrity and one writable installation during cutover.
 
-Authorization and audit rules from v0.1 apply to every module. No version may postpone permission checks or history protection to v1.0.
+Lock order (avoid deadlocks): idempotency advisory lock for financial requests → settings row → user rows in UUID order → catalog rows → orders → order items → samples → result/report or invoice/payment rows → numbering counters. Lock IDs in a consistent order within each group and recheck permission/state after locking.
 
-## Global transaction order
-
-For idempotent financial requests, acquire the actor/key advisory lock first. Then acquire any required settings row, user rows in UUID order, catalog parent rows when needed, orders, order_items, samples, result/report or invoice/payment records, and finally numbering counters. Within each group lock UUIDs consistently. Do not acquire an earlier group after a later one.
-
-A service may skip groups it does not need. It must recheck current permissions and dependency state after locking. Report publication takes order/item locks before report/version locks, so it cannot invert clinical mutation order. Database/file work uses staged publication and reconciliation, not an assumed distributed transaction.
+Verification commands and evidence:
+- `npm run verify:migrations` — fresh install, stepwise upgrades and interrupted-upgrade rollback (95/95 checks, see [Deployment evidence](DEPLOYMENT.md#migration-and-upgrade-exercise--2026-12-22)).
+- `npm run verify:v05` — permissions, dashboard/summary reconciliation, timezone boundaries and policy updates (43/43 checks, see [v1.0 checklist](V1-CHECKLIST.md#v05-verification)).
+- Restore and disconnected-operation drills — see [Deployment evidence](DEPLOYMENT.md#pilot-release-evidence).
 
 ## Design decisions
 
-- Independent single-lab databases; no registry, tenant switching or subscription tables.
-- Test panels group tests and sum member prices. Each ordered item is one test occurrence.
-- Numeric, text and choice results are supported; automatic interpretation is limited to configured range flags.
-- Results are approved as a versioned set per ordered test; rejected or amended work creates another revision.
-- Reports freeze rendering inputs and bytes. Financial documents freeze line prices and receipt snapshots.
+- Independent single-lab databases; no multi-tenant registry or subscription tables.
+- Numeric, text and choice results only; automatic interpretation is limited to configured range flags.
+- Results are approved as a versioned set per ordered test; rejected/amended work creates another revision.
+- Reports freeze rendering inputs and bytes. Financial documents freeze prices and receipt snapshots.
 - Each order has at most one issued invoice; later amount changes are explicit debit/credit adjustments.
-- Partial payments/refunds/reversals remain traceable. Balances are derived from immutable ledger records.
-- Two-decimal currencies are the MVP boundary. Client clinical values and retention periods are not invented by this design.
-
-The [release specifications](RELEASE-SPECIFICATIONS.md) map this schema to behavior and acceptance. The [roadmap](VERSION-ROADMAP.md) defines delivery order; the [checklist](MVP-CHECKLIST.md) records progress. Changes to this design must update the affected version file before migrations are implemented.
+- Partial payments/refunds/reversals stay traceable; balances come from immutable ledger records.
+- Two-decimal currencies are the MVP boundary. Clinical reference values and retention periods are decided with the pilot lab.

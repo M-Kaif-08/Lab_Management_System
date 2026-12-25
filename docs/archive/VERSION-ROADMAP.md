@@ -8,7 +8,7 @@
 
 Build and verify one version before starting the next. Every version includes the features from earlier versions. Maintain one codebase for independent client installations on local servers or VPS hosting.
 
-This document defines release scope and completion criteria. The [MVP checklist](MVP-CHECKLIST.md) tracks progress. [Release specifications](RELEASE-SPECIFICATIONS.md) define behavior and permissions across v0.1–v1.0; the [database overview](DATABASE-SCHEMA.md) links each version's schema. The [v0.1 specification](V0.1-SPECIFICATION.md) provides additional foundation detail.
+This document defines release scope and completion criteria. The [MVP checklist](MVP-CHECKLIST.md) tracks progress. [Release specifications](RELEASE-SPECIFICATIONS.md) define behavior and permissions across v0.1–v1.0; the [database overview](../DATABASE-SCHEMA.md) links each version's schema. The [v0.1 specification](V0.1-SPECIFICATION.md) provides additional foundation detail.
 
 For each version:
 
@@ -77,7 +77,7 @@ Billing follows results in development order. In daily lab operation, invoicing 
 
 **Includes:** Integrated workflow validation; documented local/VPS installation; production HTTPS; monitoring; automated encrypted off-server backups; tested restoration; update/recovery procedures; local-to-VPS migration; workload/security checks and staff guidance.
 
-**Complete when:** All prior milestones pass, release-blocking defects are resolved, and the [deployment evidence](DEPLOYMENT.md#pilot-release-evidence) is recorded. Restore data and files onto a fresh installation, demonstrate local use without internet, verify separate VPS installations and rehearse controlled hosting migration. Lab staff validate clinical workflows and the client-specific policies in [Requirements](REQUIREMENTS.md#details-to-settle-with-the-pilot-lab).
+**Complete when:** All prior milestones pass, release-blocking defects are resolved, and the [deployment evidence](../DEPLOYMENT.md#pilot-release-evidence) is recorded. Restore data and files onto a fresh installation, demonstrate local use without internet, verify separate VPS installations and rehearse controlled hosting migration. Lab staff validate clinical workflows and the client-specific policies in [Requirements](../REQUIREMENTS.md#details-to-settle-with-the-pilot-lab).
 
 **Demonstration:** Complete registration through approved report and payment, restore a backup, and show the application operating in both deployment configurations.
 
